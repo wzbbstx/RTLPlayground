@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       machines:
-        description: '机型名，空格或逗号分隔可写多个（留空=全部 79 个，很慢）'
+        description: 'machine机型名，空格或逗号分隔可写多个（留空=全部 79 个，很慢）'
         required: false
-        default: 'KEEPLINK_KP_9000_6XHML_X2_V1_1'
+        default: 'DOTX_DX_1006N'
         type: string
       release:
         description: '编译成功后发布 Release（正式版，非 prerelease）'
