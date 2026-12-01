@@ -1,0 +1,178 @@
+# 路径：.github/workflows/build-switch-firmware.yml
+# 用途：手动指定机型编译 RTLPlayground 固件（不跑全量 79 机型，适合只想刷自己那台）
+# 产物：每个机型一个 512 KiB 的 .bin（正好等于 flash 容量，带 CRC 校验）
+name: Build switch firmware (manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      machines:
+        description: '机型名，空格或逗号分隔可写多个（留空=全部 79 个，很慢）'
+        required: false
+        default: 'KEEPLINK_KP_9000_6XHML_X2_V1_1'
+        type: string
+      release:
+        description: '编译成功后发布 Release（正式版，非 prerelease）'
+        type: boolean
+        default: false
+      release_tag:
+        description: 'Release tag，留空自动生成 fw-<日期>-<run号>'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: write
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  prepare:
+    name: 解析机型并预热工具链
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      count: ${{ steps.plan.outputs.count }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: 解析并校验机型名
+        id: plan
+        env:
+          MACHINES: ${{ inputs.machines }}
+        run: |
+          set -euo pipefail
+          mapfile -t ALL < <(jq -r '.[].machine' machine/machines.json | sort)
+
+          if [ -z "${MACHINES//[[:space:],]/}" ]; then
+            echo "未指定机型，按全量 ${#ALL[@]} 个构建"
+            TARGETS=("${ALL[@]}")
+          else
+            read -ra TARGETS <<< "${MACHINES//,/ }"
+          fi
+          # 去重
+          mapfile -t TARGETS < <(printf '%s\n' "${TARGETS[@]}" | sort -u)
+
+          for t in "${TARGETS[@]}"; do
+            jq -e --arg m "$t" 'any(.[]; .machine == $m)' machine/machines.json > /dev/null \
+              || { echo "::error::机型 $t 不在 machine/machines.json 里"; exit 1; }
+          done
+
+          JSON=$(printf '%s\n' "${TARGETS[@]}" | jq -R . | jq -s -c '{include: map({target: .})}')
+          echo "matrix=$JSON" >> "$GITHUB_OUTPUT"
+          echo "count=${#TARGETS[@]}" >> "$GITHUB_OUTPUT"
+
+          {
+            echo "### 本次构建 ${#TARGETS[@]} 个机型"
+            echo ""
+            echo '```'
+            printf '%s\n' "${TARGETS[@]}"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 安装构建依赖
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config bison flex libboost-dev patch \
+            bzip2 curl ca-certificates xxd jq python-is-python3 libjson-c-dev zlib1g-dev
+
+      - name: 缓存打过补丁的 SDCC
+        uses: actions/cache@v4
+        with:
+          path: toolchain
+          key: rtlplayground-sdcc-ubuntu-24.04-${{ runner.arch }}-${{ hashFiles('sdcc/*') }}
+
+      - name: 单测 + 全机型语法检查，同时把 SDCC 编好
+        run: |
+          make -j"$(nproc)" -C test
+          make CI=1 machine_check
+
+  build:
+    name: 编译 ${{ matrix.target }}
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: 安装构建依赖
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config bison flex libboost-dev patch \
+            bzip2 curl ca-certificates xxd jq python-is-python3 libjson-c-dev zlib1g-dev
+
+      - name: 恢复 SDCC 缓存
+        uses: actions/cache/restore@v4
+        with:
+          path: toolchain
+          key: rtlplayground-sdcc-ubuntu-24.04-${{ runner.arch }}-${{ hashFiles('sdcc/*') }}
+
+      - name: 编译并校验镜像
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -euo pipefail
+          mkdir -p output/release
+          image="output/release/rtlplayground-${TARGET}.bin"
+          make -j"$(nproc)" CI=1 DEBUG= HEALTH= MACHINE="$TARGET" OUTPUT="$image"
+          # 固件必须正好 512 KiB，否则刷进 flash 会出问题
+          test "$(stat -c %s "$image")" -eq 524288 \
+            || { echo "::error::镜像大小不是 512 KiB"; exit 1; }
+          # 用项目自带的 CRC 工具校验
+          "tools/output/$TARGET/crc_calculator" -v "$image"
+          sha256sum "$image" > "$image.sha256"
+          ls -lh "$image"
+          {
+            echo "| 机型 | 大小 | SHA256 |"
+            echo "| --- | --- | --- |"
+            echo "| ${TARGET} | $(stat -c %s "$image") B | $(cut -d' ' -f1 "$image.sha256" | cut -c1-16)… |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 上传固件
+        uses: actions/upload-artifact@v4
+        with:
+          name: firmware-${{ matrix.target }}
+          path: output/release/*
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: 发布 Release
+    needs: build
+    if: inputs.release
+    runs-on: ubuntu-24.04
+    concurrency: switch-firmware-publication
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: firmware-*
+          path: dist
+          merge-multiple: true
+
+      - name: 汇总校验和
+        run: |
+          set -euo pipefail
+          cd dist
+          ls -lh
+          sha256sum -- *.bin > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: 创建 Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG_INPUT: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          tag="$TAG_INPUT"
+          [ -n "$tag" ] || tag="fw-$(date -u +%Y%m%d)-$GITHUB_RUN_NUMBER"
+          gh release create "$tag" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "RTLPlayground 固件 $tag" \
+            --notes "自 ${GITHUB_REF_NAME} @ ${GITHUB_SHA:0:12} 编译，共 $(ls dist/*.bin | wc -l) 个机型镜像，每个 512 KiB 并已通过项目自带 CRC 校验。" \
+            dist/*
