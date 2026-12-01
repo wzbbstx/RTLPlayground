@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       machines:
-        description: 'machine机型名，空格或逗号分隔可写多个（留空=全部 79 个，很慢）'
+        description: '机型名，空格或逗号分隔可写多个（留空=全部 79 个，很慢）'
         required: false
         default: 'DOTX_DX_1006N'
         type: string
@@ -19,6 +19,11 @@ on:
         description: 'Release tag，留空自动生成 fw-<日期>-<run号>'
         required: false
         default: ''
+        type: string
+      cpu_hz:
+        description: '覆盖所选机型的 BOARD_CPU_HZ（默认 125000000；编非 125MHz 的机型请留空）'
+        required: false
+        default: '125000000'
         type: string
 
 permissions:
@@ -82,7 +87,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: toolchain
-          key: rtlplayground-sdcc-ubuntu-24.04-${{ runner.arch }}-${{ hashFiles('sdcc/*') }}
+          key: daily-sdcc-ubuntu-24.04-${{ runner.arch }}-${{ hashFiles('sdcc/*') }}
 
       - name: 单测 + 全机型语法检查，同时把 SDCC 编好
         run: |
@@ -110,7 +115,30 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: toolchain
-          key: rtlplayground-sdcc-ubuntu-24.04-${{ runner.arch }}-${{ hashFiles('sdcc/*') }}
+          key: daily-sdcc-ubuntu-24.04-${{ runner.arch }}-${{ hashFiles('sdcc/*') }}
+
+      - name: 覆盖 BOARD_CPU_HZ
+        if: inputs.cpu_hz != ''
+        env:
+          TARGET: ${{ matrix.target }}
+          CPU_HZ: ${{ inputs.cpu_hz }}
+        run: |
+          set -euo pipefail
+          hdr=$(jq -r --arg m "$TARGET" '[.[] | select(.machine == $m)][0].profile_header // empty' machine/machines.json)
+          if [ -z "$hdr" ]; then
+            echo "::warning::$TARGET 没有 profile_header，跳过 CPU 主频覆盖"
+            exit 0
+          fi
+          echo "配置文件：$hdr"
+          grep -n 'BOARD_CPU_HZ' "$hdr" || echo '（原本无定义）'
+          if grep -q '^#define BOARD_CPU_HZ' "$hdr"; then
+            sed -i -E "s/^#define BOARD_CPU_HZ[[:space:]]+[0-9]+/#define BOARD_CPU_HZ ${CPU_HZ}/" "$hdr"
+          else
+            printf '#define BOARD_CPU_HZ %s\n' "$CPU_HZ" >> "$hdr"
+          fi
+          grep -n 'BOARD_CPU_HZ' "$hdr"
+          grep -q "^#define BOARD_CPU_HZ ${CPU_HZ}$" "$hdr" \
+            || { echo "::error::BOARD_CPU_HZ 覆盖失败"; exit 1; }
 
       - name: 编译并校验镜像
         env:
