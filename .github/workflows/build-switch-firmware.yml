@@ -1,200 +1,225 @@
-# 路径：.github/workflows/build-switch-firmware.yml
-# 用途：手动指定机型编译 RTLPlayground 固件（不跑全量 79 机型，适合只想刷自己那台）
-# 产物：每个机型一个 512 KiB 的 .bin（正好等于 flash 容量，带 CRC 校验）
-name: Build switch firmware (manual)
+# 工作流名称，在Actions页面显示
+name: build-switch-firmware
 
+# 触发条件
 on:
+  # 定时触发：cron 表达式 UTC时间 19:37，对应国内凌晨3:37
+  schedule:
+    - cron: '37 19 * * *'
+  # 手动按钮触发（你之前点Run workflow就是这个）
   workflow_dispatch:
-    inputs:
-      machines:
-        description: '机型名，空格或逗号分隔可写多个（留空=全部 79 个，很慢）'
-        required: false
-        default: 'IKUAI_IK_S3009MT'
-        type: string
-      release:
-        description: '编译成功后发布 Release（正式版，非 prerelease）'
-        type: boolean
-        default: false
-      release_tag:
-        description: 'Release tag，留空自动生成 fw-<日期>-<run号>'
-        required: false
-        default: ''
-        type: string
-permissions:
-  contents: write
 
+# 全局权限：默认只给仓库只读权限
+permissions:
+  contents: read
+
+# 所有run步骤默认使用bash
 defaults:
   run:
     shell: bash
 
+# ========== 第一个Job：prepare 预处理分片任务 ==========
 jobs:
   prepare:
-    name: 解析机型并预热工具链
+    # 运行环境：Ubuntu24.04
     runs-on: ubuntu-24.04
+    # 输出变量，给后面build job的矩阵使用
     outputs:
-      matrix: ${{ steps.plan.outputs.matrix }}
-      count: ${{ steps.plan.outputs.count }}
+      matrix: ${{ steps.targets.outputs.matrix }}
     steps:
+      # 拉取仓库代码 v6版本
       - uses: actions/checkout@v6
 
-      - name: 解析并校验机型名
-        id: plan
-        env:
-          MACHINES: ${{ inputs.machines }}
+      # 步骤名称：读取machines.json，把设备列表分片，生成matrix矩阵
+      - name: Assign registered targets to build jobs
+        id: targets
         run: |
-          set -euo pipefail
-          mapfile -t ALL < <(jq -r '.[].machine' machine/machines.json | sort)
+          # 用jq解析 machine/machines.json
+          # 整段jq逻辑：
+          matrix=$(jq -ce '
+          # 取出所有 .machine 字段
+          map(.machine) | sort
+          # 校验：不能为空，并且所有machine名字不能重复（去重后长度和原来一样）
+          | if length == 0 or length != (unique | length)
+            then error("machine registry must contain unique targets")
+            else . end
+          # 转成带索引的数组，按索引对8取模分片（分成最多8组并行任务）
+          | to_entries | group_by(.key % 8)
+          # 组装成matrix结构：shard=分片编号，targets=这一组里面所有设备名空格隔开
+          | {include: map({shard: (. [0].key % 8), targets: (map(.value) | join(" "))})}
+          ' machine/machines.json)
+          # 把生成好的json矩阵写入输出变量，给后面job读取
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
 
-          if [ -z "${MACHINES//[[:space:],]/}" ]; then
-            echo "未指定机型，按全量 ${#ALL[@]} 个构建"
-            TARGETS=("${ALL[@]}")
-          else
-            read -ra TARGETS <<< "${MACHINES//,/ }"
-          fi
-          # 去重
-          mapfile -t TARGETS < <(printf '%s\n' "${TARGETS[@]}" | sort -u)
-
-          for t in "${TARGETS[@]}"; do
-            jq -e --arg m "$t" 'any(.[]; .machine == $m)' machine/machines.json > /dev/null \
-              || { echo "::error::机型 $t 不在 machine/machines.json 里"; exit 1; }
-          done
-
-          JSON=$(printf '%s\n' "${TARGETS[@]}" | jq -R . | jq -s -c '{include: map({target: .})}')
-          echo "matrix=$JSON" >> "$GITHUB_OUTPUT"
-          echo "count=${#TARGETS[@]}" >> "$GITHUB_OUTPUT"
-
-          {
-            echo "### 本次构建 ${#TARGETS[@]} 个机型"
-            echo ""
-            echo '```'
-            printf '%s\n' "${TARGETS[@]}"
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: 安装构建依赖
+      # 安装编译依赖包
+      - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential pkg-config bison flex libboost-dev patch \
-            bzip2 curl ca-certificates xxd jq python-is-python3 libjson-c-dev zlib1g-dev
+          sudo apt-get install -y build-essential pkg-config bison flex libboost-dev patch bzip2 curl jq python-is-python3 libjson-c-dev zlib1g-dev
 
-      - name: 缓存打过补丁的 SDCC
-        uses: actions/cache@v4
+      # 缓存工具链toolchain目录，避免每次重新编译工具链，加速后续构建
+      - uses: actions/cache@v4
         with:
           path: toolchain
+          # key：sdcc目录文件变化就失效缓存
           key: daily-sdcc-ubuntu-24.04-${{ runner.arch }}-${{ hashFiles('sdcc/*') }}
 
-      - name: 单测 + 全机型语法检查，同时把 SDCC 编好
+      # 校验源码、打补丁、预编译编译器
+      - name: Validate sources and prepare the patched compiler
         run: |
+          # -C test 进入test目录，多核执行make
           make -j"$(nproc)" -C test
-          make CI=1 machine_check
+          # CI=1 持续集成模式，执行机器配置检查
+          make SHELL=/bin/bash CI=1 machine_check
 
+# ========== 第二个Job：build 并行编译固件（矩阵分片执行） ==========
   build:
-    name: 编译 ${{ matrix.target }}
+    # 任务名称，打印分片编号
+    name: Build firmware (group ${{ matrix.shard }})
+    # 依赖prepare任务，prepare跑完才开始build
     needs: prepare
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
     strategy:
+      # fail-fast: false：某一个分片编译失败，**不要直接杀掉其他正在编译的分片**（非常重要）
       fail-fast: false
+      # 读取prepare输出的json矩阵，自动生成多个并行job
       matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
     steps:
+      # 再次拉取代码（每个矩阵job是独立Runner）
       - uses: actions/checkout@v6
 
-      - name: 安装构建依赖
+      # 再次安装依赖，每个runner是独立虚拟机，环境隔离
+      - name: Install build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential pkg-config bison flex libboost-dev patch \
-            bzip2 curl ca-certificates xxd jq python-is-python3 libjson-c-dev zlib1g-dev
+          sudo apt-get install -y build-essential pkg-config bison flex libboost-dev patch bzip2 curl jq python-is-python3 libjson-c-dev zlib1g-dev
 
-      - name: 恢复 SDCC 缓存
-        uses: actions/cache/restore@v4
+      # 恢复缓存的toolchain工具链
+      - uses: actions/cache/restore@v4
         with:
           path: toolchain
           key: daily-sdcc-ubuntu-24.04-${{ runner.arch }}-${{ hashFiles('sdcc/*') }}
 
-      - name: 覆盖 BOARD_CPU_HZ
-        if: inputs.cpu_hz != ''
+      # 核心编译步骤：循环编译本组内所有target机器固件
+      - name: Build and verify the firmware images
         env:
-          TARGET: ${{ matrix.target }}
-          CPU_HZ: ${{ inputs.cpu_hz }}
+          # 当前分片分配到的设备列表（空格分隔字符串）
+          TARGETS: ${{ matrix.targets }}
         run: |
-          set -euo pipefail
-          hdr=$(jq -r --arg m "$TARGET" '[.[] | select(.machine == $m)][0].profile_header // empty' machine/machines.json)
-          if [ -z "$hdr" ]; then
-            echo "::warning::$TARGET 没有 profile_header，跳过 CPU 主频覆盖"
-            exit 0
-          fi
-          echo "配置文件：$hdr"
-          grep -n 'BOARD_CPU_HZ' "$hdr" || echo '（原本无定义）'
-          if grep -q '^#define BOARD_CPU_HZ' "$hdr"; then
-            sed -i -E "s/^#define BOARD_CPU_HZ[[:space:]]+[0-9]+/#define BOARD_CPU_HZ ${CPU_HZ}/" "$hdr"
-          else
-            printf '#define BOARD_CPU_HZ %s\n' "$CPU_HZ" >> "$hdr"
-          fi
-          grep -n 'BOARD_CPU_HZ' "$hdr"
-          grep -q "^#define BOARD_CPU_HZ ${CPU_HZ}$" "$hdr" \
-            || { echo "::error::BOARD_CPU_HZ 覆盖失败"; exit 1; }
-
-      - name: 编译并校验镜像
-        env:
-          TARGET: ${{ matrix.target }}
-        run: |
-          set -euo pipefail
+          # 创建输出目录
           mkdir -p output/release
-          image="output/release/rtlplayground-${TARGET}.bin"
-          make -j"$(nproc)" CI=1 DEBUG= HEALTH= MACHINE="$TARGET" OUTPUT="$image"
-          # 固件必须正好 512 KiB，否则刷进 flash 会出问题
-          test "$(stat -c %s "$image")" -eq 524288 \
-            || { echo "::error::镜像大小不是 512 KiB"; exit 1; }
-          # 用项目自带的 CRC 工具校验
-          "tools/output/$TARGET/crc_calculator" -v "$image"
-          sha256sum "$image" > "$image.sha256"
-          ls -lh "$image"
-          {
-            echo "| 机型 | 大小 | SHA256 |"
-            echo "| --- | --- | --- |"
-            echo "| ${TARGET} | $(stat -c %s "$image") B | $(cut -d' ' -f1 "$image.sha256" | cut -c1-16)… |"
-          } >> "$GITHUB_STEP_SUMMARY"
+          # 取git commit短哈希（前12位），用来给固件文件名打标记
+          short_sha=${GITHUB_SHA:0:12}
+          # 把TARGETS字符串转为数组
+          read -ra targets <<< "$TARGETS"
+          # 循环每一个设备
+          for target in "${targets[@]}"; do
+            # 固件输出文件名
+            image="output/release/rtlplayground-${short_sha}-${target}.bin"
+            # 执行make编译固件
+            make -j"$(nproc)" CI=1 DEBUG= HEALTH= MACHINE="$target" OUTPUT="$image"
+            # 校验：固件大小必须等于 524288 字节（512KB），不对直接报错
+            test "$(stat -c %s "$image")" -eq 524288
+            # 调用CRC校验工具校验固件
+            "tools/output/$target/crc_calculator" -v "$image"
+          done
 
-      - name: 上传固件
-        uses: actions/upload-artifact@v4
+      # 上传本分片编译好的bin包作为artifact，供后面release汇总
+      - uses: actions/upload-artifact@v4
         with:
-          name: firmware-${{ matrix.target }}
-          path: output/release/*
+          name: firmware-${{ matrix.shard }}
+          path: output/release/*.bin
+          # 如果没有找到文件，直接报错
           if-no-files-found: error
-          retention-days: 14
+          overwrite: true
 
+# ========== 第三个Job：release 汇总所有固件、校验、生成发布版本 ==========
   release:
-    name: 发布 Release
+    # 依赖所有build分片全部跑完
     needs: build
-    if: inputs.release
     runs-on: ubuntu-24.04
-    concurrency: switch-firmware-publication
+    # 并发锁：同一个名字的concurrency，防止多次workflow同时跑release冲突
+    concurrency: daily-firmware-publication
+    # 这个job需要写仓库权限（创建Release、打tag），覆盖全局只读
+    permissions:
+      contents: write
     steps:
+      # 拉取完整git历史（fetch-depth:0，默认只拉最近一条，这里要查提交日志对比）
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      # 下载所有build分片上传的artifact，合并到dist目录
       - uses: actions/download-artifact@v4
         with:
           pattern: firmware-*
           path: dist
           merge-multiple: true
 
-      - name: 汇总校验和
-        run: |
-          set -euo pipefail
-          cd dist
-          ls -lh
-          sha256sum -- *.bin > SHA256SUMS
-          cat SHA256SUMS
-
-      - name: 创建 Release
+      # 校验固件数量匹配、生成变更日志changelog
+      - name: Verify release contents and write changelog
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG_INPUT: ${{ inputs.release_tag }}
         run: |
-          set -euo pipefail
-          tag="$TAG_INPUT"
-          [ -n "$tag" ] || tag="fw-$(date -u +%Y%m%d)-$GITHUB_RUN_NUMBER"
-          gh release create "$tag" \
-            --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" \
-            --title "RTLPlayground 固件 $tag" \
-            --notes "自 ${GITHUB_REF_NAME} @ ${GITHUB_SHA:0:12} 编译，共 $(ls dist/*.bin | wc -l) 个机型镜像，每个 512 KiB 并已通过项目自带 CRC 校验。" \
-            dist/*
+          short_sha=${GITHUB_SHA:0:12}
+          # 从machines.json生成【预期应该产出的固件文件名清单】
+          jq -er --arg rev "$short_sha" '
+          sort_by(.machine)[] | "rtlplayground-\($rev)-\(.machine).bin"
+          ' machine/machines.json > "$RUNNER_TEMP/expected-images"
+          # 读取dist目录实际生成的bin文件名清单
+          (cd dist && printf '%s\n' *.bin | LC_ALL=C sort) > "$RUNNER_TEMP/actual-images"
+          # 排序两份清单，diff对比，预期和实际不一致直接报错
+          LC_ALL=C sort -o "$RUNNER_TEMP/expected-images" "$RUNNER_TEMP/expected-images"
+          diff -u "$RUNNER_TEMP/expected-images" "$RUNNER_TEMP/actual-images"
+          # 在dist目录生成sha256校验和文件
+          (cd dist && sha256sum -- *.bin > SHA256SUMS)
+          # 调用gh cli，查询仓库所有已经发布的daily-开头正式release
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+          --jq '.[] | select(.draft == false and (.tag_name | startswith("daily-"))) | .tag_name' \
+          > "$RUNNER_TEMP/published-tags"
+          # 查找上一个daily tag：找到HEAD之前最近的daily标签
+          previous_tag=
+          while IFS= read -r candidate; do
+            if git merge-base --is-ancestor "refs/tags/$candidate" HEAD; then
+              previous_tag=$candidate
+              break
+            fi
+          done < "$RUNNER_TEMP/published-tags"
+          # 生成发布日志
+          if [[ -n "$previous_tag" ]]; then
+            heading="Changes since $previous_tag"
+            # 取上一个tag到当前HEAD的提交记录（不包含merge提交）
+            git log --no-merges --format='- %s (`%h`)' "refs/tags/$previous_tag"..HEAD > "$RUNNER_TEMP/changes"
+          else
+            heading="Recent changes in the first daily release"
+            # 第一次发布，取最近20条提交
+            git log -20 --no-merges --format='- %s (`%h`)' HEAD > "$RUNNER_TEMP/changes"
+          fi
+          # 拼接完整release-notes.md
+          {
+            printf 'Built %s firmware images from `%s`.\n\n' "$(wc -l < "$RUNNER_TEMP/actual-images")" "$GITHUB_SHA"
+            printf '## %s\n\n' "$heading"
+            if [[ -s "$RUNNER_TEMP/changes" ]]; then
+              cat "$RUNNER_TEMP/changes"
+            else
+              printf 'No source changes since the previous daily build.\n'
+            fi
+            if [[ -n "$previous_tag" ]]; then
+              printf '\n[Compare releases](%s/%s/compare/%s...%s)\n' \
+              "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$previous_tag" "$GITHUB_SHA"
+            fi
+          } > "$RUNNER_TEMP/release-notes.md"
+
+      # 调用gh cli 创建GitHub Release（预发布版本，不标记latest）
+      - name: Publish daily firmware release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # UTC日期 yyyymmdd
+          build_date=$(date -u +%Y%m%d)
+          # tag命名规则：daily-日期-运行id-重试次数
+          tag="daily-$build_date-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          # 创建release，把dist目录全部文件上传
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+          --title "RTLPlayground daily $build_date" --prerelease --latest=false \
+          --notes-file "$RUNNER_TEMP/release-notes.md" dist/*
