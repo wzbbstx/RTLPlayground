@@ -107,6 +107,9 @@ struct vlan_tag {
 #define CMD_HISTORY_SIZE 0x800
 #define CMD_HISTORY_MASK (CMD_HISTORY_SIZE - 1)
 
+// #define BIT(bit) (((uint8_t)1) << bit)
+#define BITU16(bit) (((uint16_t)1) << bit)
+
 enum sfp_speeds {
 	SFP_SPEED_AUTO = 0,
 	SFP_SPEED_100M,
@@ -166,6 +169,7 @@ void reg_write(uint16_t reg_addr);
 void reg_write_m(uint16_t reg_addr);
 void sds_read(uint8_t sds_id, uint8_t page, uint8_t reg);
 void sds_write_v(uint8_t sds_id, uint8_t page, uint8_t reg, uint16_t v);
+void sds_modify(uint8_t sds_id, uint8_t page, uint8_t reg, uint16_t mask, uint16_t set);
 void delay(uint16_t t);
 void write_char_no_syslog(char c);
 void write_char(char c);
@@ -196,6 +200,7 @@ uint16_t strtox(__xdata uint8_t *dst, __code const char *s);
 bool strstart(__xdata const uint8_t *a, __code const uint8_t *b);
 bool strstart_x(__xdata const uint8_t *a, __xdata const uint8_t *b);
 void tcpip_output(void);
+void tcpip_output_vlan(__xdata uint8_t *buffer, uint16_t len, uint16_t vlan);
 uint8_t read_flash(uint8_t bank, __code const uint8_t *addr);
 void get_random_32(void);
 void read_reg_timer(__xdata uint32_t * tmr);

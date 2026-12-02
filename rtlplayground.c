@@ -20,6 +20,7 @@
 #include "rtl837x_init.h"
 #include "rtl837x_lldp.h"
 #include "rtl837x_cabletest.h"
+#include "rtl837x_serdes.h"
 #include "dhcp.h"
 #include "cmd_parser.h"
 #include "cmd_editor.h"
@@ -35,6 +36,8 @@
 #include "httpd/page_impl.h"
 #include "boot.h"
 #include "sfp.h"
+#include "rtl837x_acl.h"
+#include "rtl837x_dhcp_snoop.h"
 
 #ifdef MACHINE_PROFILE_HEADER
 #include MACHINE_PROFILE_HEADER
@@ -136,7 +139,6 @@ __xdata uint8_t uip_buf[UIP_CONF_BUFFER_ALLOC_SIZE];
 
 __xdata uint16_t rx_packet_vlan;
 __xdata uint16_t management_vlan;
-__xdata bool frame_tagged;
 __xdata uint8_t tx_seq;
 
 __xdata bool stp_enabled;
@@ -201,15 +203,6 @@ struct nonq_frame {
 
 #define ETH_IN ((__xdata struct eth_in *)&uip_buf[0])
 #define ETHERTYPE_OFFSET (12 + VLAN_TAG_SIZE + RTL_TAG_SIZE)
-
-// The output frame structure with initial frame descriptor including padding
-#define FRAME ((__xdata struct nonq_frame *)&uip_buf[0])
-
-// The output frame structure with 802.1Q field and the padding moved before the buffer-start
-#define FRAME_Q ((__xdata struct q_frame *)&uip_buf[0])
-
-// Ether-type of the output frame, which is the RTL tag on a CPU-tagged frame
-#define FRAME_ETHERTYPE (*(__xdata uint16_t *)&uip_buf[RTL_FRAME_DESC_SIZE + 2 * sizeof(struct uip_eth_addr)])
 
 void isr_timer0(void) __interrupt(1)
 {
@@ -792,6 +785,35 @@ void sds_write_v(uint8_t sds_id, uint8_t page, uint8_t reg, uint16_t v)
 }
 
 
+/*
+ * Read a SerDes register in the SoC
+ * Input must be: sds_id = 0/1, page < 128,  reg <= 0xff
+ * The result is in SFR A6 and A7 (SFR_DATA_8, SFR_DATA_0)
+ */
+void sds_modify(uint8_t sds_id, uint8_t page, uint8_t reg, uint16_t mask, uint16_t set)
+{
+#ifdef REGDBG
+	print_string("q"); print_byte(sds_id); print_byte(page); print_byte(reg);
+#endif
+	SFR_93 = reg;			// 93
+	SFR_94 = page << 1 | sds_id;	// 94
+	SFR_EXEC_GO = SFR_EXEC_READ_SDS;
+	do {
+	} while (SFR_EXEC_STATUS != 0);
+
+#ifdef REGDBG
+	write_char(':'); print_byte(SFR_DATA_8); print_byte(SFR_DATA_0); write_char(' ');
+#endif
+	uint16_t val = SFR_DATA_U16;
+	val &= ~mask;
+	val |= set;
+	SFR_DATA_U16 = val;
+	SFR_EXEC_GO = SFR_EXEC_WRITE_SDS;
+	do {
+	} while (SFR_EXEC_STATUS != 0);
+}
+
+
 void print_sfr_data(void)
 {
 	write_char('0');
@@ -886,30 +908,33 @@ void delay(uint16_t t)
 
 
 /*
- * Adds TX Header to uip_buf and calls nic_tx_packet to send the packet
- * over the wire
+ * Adds the TX header to a frame buffer and calls nic_tx_packet to send the packet
+ * over the wire. vlan selects the optional 802.1Q tag; 0 sends untagged.
  */
-void tcpip_output(void)
+void tcpip_output_vlan(__xdata uint8_t *buffer, uint16_t len, uint16_t vlan)
 {
-	// Add TX-TAG
-	FRAME->tx_seq = tx_seq++;
-	FRAME->chksum_flags = 0x07;    // Enable all checksums
-	FRAME->reserved_1[0] = 0x00; FRAME->reserved_1[1] = 0x00;
-	FRAME->len = uip_len;
-	FRAME->reserved_2[0] = 0x00; FRAME->reserved_2[1] = 0x00;
+	__xdata struct nonq_frame *frame = (__xdata struct nonq_frame *)buffer;
+	__xdata struct q_frame *tagged = (__xdata struct q_frame *)buffer;
+	uint16_t ethertype = *(__xdata uint16_t *)(buffer + RTL_FRAME_DESC_SIZE + 12);
+	bool frame_tagged = vlan && ethertype != HTONS(RTL_FRAME_TAG_ID);
 
-	// For the management VLAN we insert an 802.1Q VLAN tag, but never into a
+	// Add TX-TAG
+	frame->tx_seq = tx_seq++;
+	frame->chksum_flags = 0x07;    // Enable all checksums
+	frame->reserved_1[0] = 0x00; frame->reserved_1[1] = 0x00;
+	frame->len = len;
+	frame->reserved_2[0] = 0x00; frame->reserved_2[1] = 0x00;
+
+	// For the selected VLAN we insert an 802.1Q VLAN tag, but never into a
 	// CPU-tagged frame, where the ASIC expects its tag right behind the addresses
-	frame_tagged = false;
-	if (management_vlan && FRAME_ETHERTYPE != HTONS(RTL_FRAME_TAG_ID)) {
-		frame_tagged = true;
+	if (frame_tagged) {
 		// Shift the ethernet header before the HW type including the rtl_frame_desc to the beginning of uip_buf
 		// to allow space to insert the dot 1Q tag
 		for (uint8_t i = 0; i < sizeof(struct q_frame) - DOT_1Q_TAG_SIZE; i++)
-			uip_buf[i] = uip_buf[i + DOT_1Q_TAG_SIZE];
-		FRAME_Q->len += DOT_1Q_TAG_SIZE;
-		FRAME_Q->tpid = HTONS(0x8100);  // Change ether-type to Dot1Q
-		FRAME_Q->tci = HTONS(management_vlan);
+			buffer[i] = buffer[i + DOT_1Q_TAG_SIZE];
+		tagged->len += DOT_1Q_TAG_SIZE;
+		tagged->tpid = HTONS(0x8100);  // Change ether-type to Dot1Q
+		tagged->tci = HTONS(vlan);
 	}
 
 	reg_read_m(RTL837X_REG_CPU_TX_CURR_PKT);
@@ -919,15 +944,21 @@ void tcpip_output(void)
 	// Move data over from xmem buffer to ASIC side using DMA. A VLAN-tagged
 	// frame starts at uip_buf; an untagged frame retains four bytes of padding.
 	if (frame_tagged)
-		nic_tx_packet(uip_buf, FRAME_Q->len, ring_ptr);
+		nic_tx_packet(buffer, tagged->len, ring_ptr);
 	else
-		nic_tx_packet(uip_buf + VLAN_TAG_SIZE, FRAME->len, ring_ptr);
+		nic_tx_packet(buffer + VLAN_TAG_SIZE, frame->len, ring_ptr);
 
 	// New position of the ring-pointer on the NIC-side indicates number of bytes transmitted
 	reg_read_m(RTL837X_REG_NIC_TX_CURR_PKT);
 
 	// Do actual TX of data on ASIC side
 	REG_SET(RTL837X_REG_NIC_TXCMD, 1);
+}
+
+
+void tcpip_output(void)
+{
+	tcpip_output_vlan(uip_buf, uip_len, management_vlan);
 }
 
 
@@ -1007,7 +1038,10 @@ void handle_rx(void)
 				}
 			}
 		} else if (ETH_IN->ether_type == HTONS(0x0800)) { // IPv4
-			if (!management_vlan || management_vlan == rx_packet_vlan) {
+			if (dhcp_snoop_on)
+				dhcp_snoop_in();
+			if ((!management_vlan || management_vlan == rx_packet_vlan)
+			    && ((uip_buf[0] & 1) || !memcmp(uip_buf, uip_ethaddr.addr, 6))) {
 				uip_arp_ipin();
 				uip_input();
 				if (uip_len) {
@@ -1123,8 +1157,10 @@ void handle_button(void)
 
 void check_links(void)
 {
-	reg_read_m(RTL837X_REG_LINKS_89);
-	__xdata uint8_t linkbits_p89 = sfr_data[3];
+	reg_read(RTL837X_REG_LINKS_89);
+	__xdata uint8_t linkbits_p89 = SFR_DATA_0;
+
+	__xdata uint8_t change_sds[2] = { SDS_OFF, SDS_OFF };
 
 	reg_read_m(RTL837X_REG_LINKS);
 	if (cmp_4(sfr_data, linkbits_last) || (linkbits_p89 != linkbits_last_p89)) {
@@ -1135,24 +1171,59 @@ void check_links(void)
 		print_byte(linkbits_last_p89); print_byte(linkbits_last[0]); print_byte(linkbits_last[1]);
 		print_byte(linkbits_last[2]); print_byte(linkbits_last[3]);
 		print_string(">\n");
-		linkbits_last_p89 = linkbits_p89;
-		if (!machine_detected.isRTL8373 && machine.n_sfp != 2) {
-			uint8_t p5 = sfr_data[2] >> 4;
-			uint8_t p5_last = linkbits_last[2] >> 4;
-			cpy_4(linkbits_last, sfr_data);
-			// Handle link change of the RTL8221 PHY, adjust SDS mode, RTL8261BE always uses SDS_QXGMII
-			if (!machine.n_10g && p5_last != p5) {
-				if (p5 == 0x5)	// 2.5GBit Mode
-					sds_config(0, SDS_HISGMII);
-				else		// 1GBit and 100Mbit
-					sds_config(0, SDS_SGMII);
+
+		for (uint8_t port = 0; port < CPU_LOGICAL_PORT; port++) {
+			// Skip unused ports
+			if (machine.log_to_phys_port[port] == NOP)
+				continue;
+			uint8_t new;
+			uint8_t old;
+			if (port < 8) {
+				uint8_t idx = port >> 1;
+				new = sfr_data[3-idx];
+				old = linkbits_last[3-idx];
+			} else {
+				new = linkbits_p89;
+				old = linkbits_last_p89;
+				linkbits_last_p89 = linkbits_p89;
 			}
-			if (machine.n_10g)
-				sds_config(0, SDS_QXGMII);
-			if (machine.n_10g == 2)
-				sds_config(1, SDS_QXGMII);
-		} else {
-			cpy_4(linkbits_last, sfr_data);
+			if (port & 1) {
+				new = (new << 4) | (new >> 4);
+				old = (old << 4) | (old >> 4);
+			}
+			new &= 0x0F;
+			old &= 0x0F;
+
+			uint8_t diff = new ^ old;
+			bool change = diff != 0;
+
+			if (change) {
+				print_phys_port(port);
+				if (port_to_sds_usage(port) == SDS_EPHY) {
+					print_string(" EPHY");
+					// RTL8221B need a SDS mode change for 2.5G-bit.
+					uint8_t sds = port == MAC_SDS1;
+					if (machine.sds_settings[sds].sds_settings_t.ephy.type == RTL8221B) {
+						print_string(" RTL8221B");
+						if (new == 0x05)
+							change_sds[sds] = SDS_2G5_SGMII;
+						else if (old == 0x05)
+							change_sds[sds] = SDS_SGMII;
+					}
+				}
+
+				write_char(':');
+				print_byte(old);
+				write_char('>');
+				print_byte(new);
+				write_char('\n');
+			}
+		}
+		cpy_4(linkbits_last, sfr_data);
+
+		for (uint8_t sds = 0; sds < 2; sds++) {
+			if (change_sds[sds] != SDS_OFF)
+				sds_pcs_config(sds, change_sds[sds], true);
 		}
 	}
 }
@@ -1192,6 +1263,9 @@ static void handle_tick(void)
 
 		// Check for button presses once a second
 		handle_button();
+		acl_poll();
+		if (dhcp_snoop_on)
+			dhcp_snoop_tick();
 		link_irq = 1;
 		// Age the ARP cache: uip_arp_timer() expects a 10 s cadence
 		if (++arp_age_secs >= 10) {
@@ -1696,10 +1770,7 @@ void main(void)
 
 	set_sys_led_state(SYS_LED_SLOW);
 
-	if (machine_detected.isRTL8373)
-		rtl8373_init();
-	else
-		rtl8372_init();
+	rtl837x_init();
 	delay(1000);
 
 	check_and_flash_update_image();

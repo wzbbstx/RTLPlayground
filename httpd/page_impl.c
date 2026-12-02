@@ -7,6 +7,7 @@
 #include "rtl837x_port.h"
 #include "rtl837x_flash.h"
 #include "rtl837x_pins.h"
+#include "rtl837x_serdes.h"
 #include "uip.h"
 #include "html_data.h"
 #include <stdint.h>
@@ -18,6 +19,7 @@
 #include "page_impl.h"
 #include "syslog.h"
 #include "dhcp.h"
+#include "rtl837x_dhcp_snoop.h"
 
 // #define DEBUG
 #include "debug.h"
@@ -252,16 +254,32 @@ void send_basic_info(void)
 	str_code_to_html("\"," JSONQUOTE("flash_size") ":\"");
 	str_code_to_html(get_flash_size_str());
 
-	if (machine.n_sfp) {
+
+	/* TODO: Now mimics the old situation, need to replace with other solution. */
+	bool sds0_is_sfp = is_slot_sfp(0);
+	bool sds1_is_sfp = is_slot_sfp(1);
+	if (sds0_is_sfp || sds1_is_sfp) {
 		str_code_to_html("\"," JSONQUOTE("sfp_slot_0") ":\"");
-		send_sfp_info(0);
-		if (machine.n_sfp == 2) {
+		send_sfp_info(!sds0_is_sfp);
+		if (sds0_is_sfp && sds1_is_sfp) {
 			str_code_to_html("\"," JSONQUOTE("sfp_slot_1") ":\"");
 			send_sfp_info(1);
 		}
 	}
-	char_to_html('"');
-	char_to_html('}');
+	str_code_to_html("\",\"dhcp_snoop\":");
+	bool_to_json(dhcp_snoop_on);
+	str_code_to_html(",\"dhcp_trusted_ports\":[");
+	__bit first = true;
+	for (uint8_t port = MACHINE_MIN_PORT; port <= MACHINE_MAX_PORT; port++) {
+		uint8_t physical = machine.log_to_phys_port[port];
+		if (physical == NOP || !(dhcp_snoop_trust & ((uint16_t)1 << port)))
+			continue;
+		if (!first)
+			char_to_html(',');
+		first = false;
+		itoa_html(physical);
+	}
+	str_code_to_html("]}");
 }
 
 void send_vlan(uint16_t vlan)
@@ -329,14 +347,13 @@ void send_vlan(uint16_t vlan)
  */
 bool send_counters(uint8_t phys_port)
 {
-	uint8_t phys_port_idx = phys_port - 1;
-	if (phys_port_idx > (MACHINE_MAX_PORT - MACHINE_MIN_PORT))
+	uint8_t log_port = phys_to_log_port(phys_port);
+	if (IS_PHYS_PORT_INVALID(log_port))
 		goto err;
-	uint8_t log_port = machine.phys_to_log_port[phys_port_idx];
 
-	dbg_string("send_counters called: "); dbg_byte(phys_port_idx); dbg_char('\n');
+	dbg_string("send_counters called: "); dbg_byte(log_port); dbg_char('\n');
 	slen = strtox(outbuf, HTTP_RESPONSE_JSON);
-	dbg_string("sending counters\n"); dbg_byte(phys_port_idx);
+	dbg_string("sending counters\n"); dbg_byte(log_port);
 
 	char_to_html('[');
 	for (uint8_t counter = 0; counter < 0x37; counter++) {
@@ -356,6 +373,37 @@ err:
 	return true;
 }
 
+
+void send_dhcp_bindings(void)
+{
+	slen = strtox(outbuf, HTTP_RESPONSE_JSON);
+	char_to_html('[');
+	__bit first = true;
+	for (uint8_t i = 0; i < DHCP_BIND_MAX; i++) {
+		__xdata const struct dhcp_binding *binding = &dhcp_bind[i];
+		if (binding->state != DHCP_BIND_BOUND)
+			continue;
+		if (!first)
+			char_to_html(',');
+		first = false;
+		str_code_to_html("{\"vlan\":");
+		itoa16_html(binding->vid);
+		str_code_to_html(",\"mac\":\"");
+		for (uint8_t j = 0; j < 6; j++) {
+			if (j)
+				char_to_html(':');
+			byte_to_html(binding->mac[j]);
+		}
+		str_code_to_html("\",\"ip\":\"");
+		for (uint8_t j = 0; j < 4; j++) {
+			if (j)
+				char_to_html('.');
+			itoa_html(binding->ip[j]);
+		}
+		str_code_to_html("\"}");
+	}
+	char_to_html(']');
+}
 
 void send_l2(uint16_t idx)
 {
@@ -688,7 +736,7 @@ void send_eee(void)
 		str_code_to_html("{" JSONQUOTE("port") ":");
 		itoa_html(machine.log_to_phys_port[i]);
 
-		if (machine.is_sfp[i]) {
+		if (port_to_sds_usage(i) == SDS_SFP) {
 			str_code_to_html("," JSONQUOTE("isSFP") ":true");
 		} else {
 			str_code_to_html("," JSONQUOTE("isSFP") ":false," JSONQUOTE("advertised") ":[");
@@ -901,8 +949,8 @@ void send_ports(void)
 		}
 		char_to_html('"');
 
-		if (machine.is_sfp[i]) {
-			uint8_t sfp = machine.is_sfp[i] - 1;
+		if (port_to_sds_usage(i) == SDS_SFP) {
+			uint8_t sfp = port_to_sds(i); 
 			str_code_to_html("," JSONQUOTE("isSFP") ":true," JSONQUOTE("enabled") ":");
 			if (!(sfp_pins_last & (0x1 << (sfp << 2)))) {
 				bool_to_json(1);
@@ -942,7 +990,7 @@ void send_ports(void)
 				str_code_to_html("\"," JSONQUOTE("sfp_serial") ":\"");
 				str_x_to_html(sfp_module_serial[sfp]);
 				str_code_to_html("\"," JSONQUOTE("sfp_los") ":");
-				if (machine.sfp_port[sfp].pin_los == GPIO_NA) {
+				if (machine.sds_settings[sfp].sds_settings_t.sfp.pin_los == GPIO_NA) {
 					str_code_to_html("null");
 				} else {
 					bool_to_json(sfp_pins_last & (0x2 << (sfp << 2)));
@@ -950,6 +998,29 @@ void send_ports(void)
 			} else {
 				bool_to_json(0);
 			}
+		} else if (port_to_sds_usage(i) == SDS_FIXED_LINK) {
+			str_code_to_html("," JSONQUOTE("isSFP") ":false," JSONQUOTE("enabled") ": true," JSONQUOTE("adv") ":[");
+			uint8_t sds = port_to_sds(i);
+			switch (machine.sds_settings[sds].sds_settings_t.fl.mode) {
+				case SDS_10G_QXGMII:
+				case SDS_10G_USXGMII:
+				case SDS_10GBASER:
+					json_add_array_string_item(JSONQUOTE("10G"));
+					break;
+				case SDS_2G5_SGMII:
+				case SDS_2500BASEX:
+					json_add_array_string_item(JSONQUOTE("2.5G"));
+					break;
+				case SDS_SGMII:
+				case SDS_1000BASEX:
+					json_add_array_string_item(JSONQUOTE("1G"));
+					break;
+				case SDS_100FX:
+					json_add_array_string_item(JSONQUOTE("100M-FD"));
+					break;
+				default:
+			}
+			char_to_html(']');
 		} else {
 			str_code_to_html("," JSONQUOTE("isSFP") ":false," JSONQUOTE("enabled") ":");
 			phy_read(i, PHY_MMD31, 0xa610);

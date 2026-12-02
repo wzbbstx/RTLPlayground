@@ -14,6 +14,18 @@ var LANG = {
         nav_bw: "Bandwidth",
         nav_system: "System",
         nav_fw: "Firmware",
+        nav_wol: "Wake-on-LAN",
+        nav_tools: "Tools",
+        wol_title: "Wake-on-LAN",
+        wol_intro: "Send a magic packet to a MAC address. Without a VLAN the management VLAN is used; VLAN 0 sends the packet untagged.",
+        wol_mac: "MAC address",
+        wol_mac_p: "aa:bb:cc:dd:ee:ff",
+        wol_vlan: "VLAN (optional)",
+        wol_vlan_p: "management VLAN",
+        wol_send: "Send magic packet",
+        wol_sent: "Magic packet sent",
+        wol_mac_err: "Enter a valid MAC address",
+        wol_vlan_err: "VLAN must be 0-4094 or empty",
         nav_lldp: "LLDP",
         hdr_dirty: "unsaved changes",
         hdr_dirty_t: "Running config differs from startup config",
@@ -285,6 +297,9 @@ var LANG = {
         sy_dhcp_t: "Request address via DHCP",
         sy_services: "Services",
         sy_igmp: "IGMP snooping",
+        sy_dhcp_snoop: "DHCP snooping",
+        sy_dhcp_trust: "Trusted ports",
+        sy_dhcp_trust_required: "Select the port connected to the DHCP server.",
         sy_sysip: "server IP",
         sy_server: "Server",
         sy_port: "Port",
@@ -401,6 +416,18 @@ var LANG = {
         nav_bw: "帯域制限",
         nav_system: "システム",
         nav_fw: "ファームウェア",
+        nav_wol: "Wake-on-LAN",
+        nav_tools: "ツール",
+        wol_title: "Wake-on-LAN",
+        wol_intro: "MAC アドレスにマジックパケットを送信します。VLAN を省略すると管理 VLAN を使用し、VLAN 0 はタグなしで送信します。",
+        wol_mac: "MAC アドレス",
+        wol_mac_p: "aa:bb:cc:dd:ee:ff",
+        wol_vlan: "VLAN (任意)",
+        wol_vlan_p: "管理 VLAN",
+        wol_send: "マジックパケットを送信",
+        wol_sent: "マジックパケットを送信しました",
+        wol_mac_err: "有効な MAC アドレスを入力してください",
+        wol_vlan_err: "VLAN は 0〜4094 または空欄にしてください",
         hdr_dirty: "未保存の変更",
         hdr_dirty_t: "実行中の設定が起動設定と異なります",
         hdr_save: "フラッシュに保存",
@@ -711,6 +738,18 @@ var LANG = {
         nav_bw: "带宽限制",
         nav_system: "系统",
         nav_fw: "固件",
+        nav_wol: "网络唤醒",
+        nav_tools: "工具",
+        wol_title: "网络唤醒",
+        wol_intro: "向 MAC 地址发送魔术包。省略 VLAN 时使用管理 VLAN；VLAN 0 表示不带标签发送。",
+        wol_mac: "MAC 地址",
+        wol_mac_p: "aa:bb:cc:dd:ee:ff",
+        wol_vlan: "VLAN (可选)",
+        wol_vlan_p: "管理 VLAN",
+        wol_send: "发送魔术包",
+        wol_sent: "魔术包已发送",
+        wol_mac_err: "请输入有效的 MAC 地址",
+        wol_vlan_err: "VLAN 必须为 0-4094 或留空",
         nav_lldp: "LLDP",
         hdr_dirty: "未保存的更改",
         hdr_dirty_t: "运行配置与启动配置不同",
@@ -981,6 +1020,9 @@ var LANG = {
         sy_dhcp_t: "通过 DHCP 获取地址",
         sy_services: "服务",
         sy_igmp: "IGMP 侦听",
+        sy_dhcp_snoop: "DHCP 侦听",
+        sy_dhcp_trust: "可信端口",
+        sy_dhcp_trust_required: "请选择连接 DHCP 服务器的端口。",
         sy_sysip: "服务器 IP",
         sy_server: "服务器",
         sy_port: "端口",
@@ -1097,6 +1139,18 @@ var LANG = {
         nav_bw: "Ancho de banda",
         nav_system: "Sistema",
         nav_fw: "Firmware",
+        nav_wol: "Wake-on-LAN",
+        nav_tools: "Herramientas",
+        wol_title: "Wake-on-LAN",
+        wol_intro: "Envía un magic packet a una dirección MAC. Sin VLAN se usa la VLAN de gestión; VLAN 0 envía sin etiqueta.",
+        wol_mac: "Dirección MAC",
+        wol_mac_p: "aa:bb:cc:dd:ee:ff",
+        wol_vlan: "VLAN (opcional)",
+        wol_vlan_p: "VLAN de gestión",
+        wol_send: "Enviar magic packet",
+        wol_sent: "Magic packet enviado",
+        wol_mac_err: "Introduce una dirección MAC válida",
+        wol_vlan_err: "La VLAN debe ser 0-4094 o estar vacía",
         hdr_dirty: "cambios sin guardar",
         hdr_dirty_t: "La configuración en ejecución difiere de la guardada",
         hdr_save: "Guardar en flash",
@@ -1487,6 +1541,18 @@ var LANG = {
         nav_bw: "Bande passante",
         nav_system: "Système",
         nav_fw: "Micro logiciel",
+        nav_wol: "Wake-on-LAN",
+        nav_tools: "Outils",
+        wol_title: "Wake-on-LAN",
+        wol_intro: "Envoie un magic packet à une adresse MAC. Sans VLAN, la VLAN de gestion est utilisée ; VLAN 0 envoie sans étiquette.",
+        wol_mac: "Adresse MAC",
+        wol_mac_p: "aa:bb:cc:dd:ee:ff",
+        wol_vlan: "VLAN (facultatif)",
+        wol_vlan_p: "VLAN de gestion",
+        wol_send: "Envoyer le magic packet",
+        wol_sent: "Magic packet envoyé",
+        wol_mac_err: "Saisissez une adresse MAC valide",
+        wol_vlan_err: "La VLAN doit être comprise entre 0 et 4094, ou vide",
         nav_lldp: "Couche de Liaison",
         hdr_dirty: "Changements non sauvegardés",
         hdr_dirty_t: "La configuration utilisée diffère de celle au démarrage",
@@ -1876,6 +1942,18 @@ var LANG = {
         nav_bw: "Bandbreite",
         nav_system: "System",
         nav_fw: "Firmware",
+        nav_wol: "Wake-on-LAN",
+        nav_tools: "Werkzeuge",
+        wol_title: "Wake-on-LAN",
+        wol_intro: "Sendet ein Magic Packet an eine MAC-Adresse. Ohne VLAN wird das Management-VLAN verwendet; VLAN 0 sendet ohne Tag.",
+        wol_mac: "MAC-Adresse",
+        wol_mac_p: "aa:bb:cc:dd:ee:ff",
+        wol_vlan: "VLAN (optional)",
+        wol_vlan_p: "Management-VLAN",
+        wol_send: "Magic Packet senden",
+        wol_sent: "Magic Packet gesendet",
+        wol_mac_err: "Gültige MAC-Adresse eingeben",
+        wol_vlan_err: "VLAN muss 0-4094 oder leer sein",
         hdr_dirty: "ungespeicherte Änderungen",
         hdr_dirty_t: "Laufende Konfiguration weicht von der Startkonfiguration ab",
         hdr_save: "Im Flash speichern",
@@ -2459,6 +2537,15 @@ var CONF_CMDS = [
     /^lldp\s+(on|off)$/,
     /^bw\s+(in|out)\s+\d+\s+\S+$/,
     /^storm\s+\d+\s+(bcast|mcast|ucast|umcast)\s+(off|\d+\s+(pps|kbps))$/,
+    /^acl\s+\d{1,2}\s+\S.*$/,
+    /^acl\s+meter\s+\d{1,2}\s+\d+\s+(kbps|pps)\s+\d+(\s+ifg)?$/,
+    /^acl\s+field\s+\d{1,2}\s+(off(\s+\d{1,3})?|(raw|llc|ipv4|arp|ipv6|ip|l4)\s+\d{1,3})$/,
+    /^acl\s+default\s+(permit|drop(\s+\d)+)$/,
+    /^acl\s+counter\s+\d{1,2}\s+(mode\s+(bytes|packets)|width\s+(32|64))$/,
+    /^acl\s+gpio\s+([0-3]\s+(on|off)|polarity\s+(high|low))$/,
+    /^dhcp\s+snooping\s+(on|off)$/,
+    /^dhcp\s+snooping\s+trust(\s+\d)+$/,
+    /^dhcp\s+snooping\s+trust\s+none$/,
 ];
 
 function isConfCmd(line) {
@@ -2571,6 +2658,13 @@ function confirmModal(title, detail, onok) {
     ]);
 }
 
+var NAV_GROUPS = {
+    tools: {
+        icon: "M14 3l7 7-3 3-7-7zM3 18l6-6 3 3-6 6H3z",
+        labelKey: "nav_tools"
+    }
+};
+
 var TABS = [{
         id: "dash",
         icon: "M3 13h4v8H3zM10 8h4v13h-4zM17 3h4v18h-4z"
@@ -2624,12 +2718,53 @@ var TABS = [{
         icon: "M12 8a4 4 0 100 8 4 4 0 000-8zM4 12h2M18 12h2M12 4v2M12 18v2M6 6l1.5 1.5M16.5 16.5L18 18M18 6l-1.5 1.5M7.5 16.5L6 18"
     },
     {
+        id: "wol",
+        icon: "M12 2v10M5.6 5.6a9 9 0 1012.8 0",
+        group: "tools"
+    },
+    {
         id: "fw",
         icon: "M12 3v12M8 11l4 4 4-4M4 19h16"
     },
 ];
 var curTab = "dash";
 var tabHooks = {};
+
+var navGroups = {};
+
+function navGroup(id) {
+    var group = NAV_GROUPS[id];
+    if (!navGroups[id]) {
+        var el = h("li", {
+            id: "nv-" + id,
+            class: "navgroup"
+        });
+        var sub = h("ul", {
+            class: "navsub"
+        });
+        el.appendChild(h("div", {
+            class: "navhead",
+            onclick: function() {
+                el.classList.toggle("open")
+            }
+        }, [
+            h("span", {
+                html: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke-width="2"><path d="' + group.icon + '"/></svg>'
+            }),
+            h("span", {
+                text: t(group.labelKey)
+            }),
+            h("span", {
+                class: "caret",
+                text: "\u203a"
+            }),
+        ]));
+        el.appendChild(sub);
+        $("navlist").appendChild(el);
+        navGroups[id] = el;
+    }
+    return navGroups[id].querySelector("ul.navsub");
+}
 
 function showTab(id) {
     var old = tabHooks[curTab];
@@ -2640,13 +2775,21 @@ function showTab(id) {
         $("nv-" + tb.id).classList.toggle("act", tb.id === id);
     });
     $("ttitle").textContent = t("nav_" + id);
+    var tb = null;
+    TABS.forEach(function(t) {
+        if (t.id === id) tb = t;
+    });
+    if (tb && tb.group) {
+        var g = $("nv-" + tb.group);
+        if (g) g.classList.add("open");
+    }
     $("nav").classList.remove("open");
     if (location.hash !== "#" + id) history.replaceState(null, "", "#" + id);
     var hk = tabHooks[id];
     if (hk && hk.enter) hk.enter();
 }
 TABS.forEach(function(tb) {
-    $("navlist").appendChild(h("li", {
+    var li = h("li", {
         id: "nv-" + tb.id,
         onclick: function() {
             showTab(tb.id)
@@ -2658,7 +2801,12 @@ TABS.forEach(function(tb) {
         h("span", {
             text: t("nav_" + tb.id)
         }),
-    ]));
+    ]);
+    if (tb.group) {
+        navGroup(tb.group).appendChild(li);
+        return;
+    }
+    $("navlist").appendChild(li);
 });
 $("burger").addEventListener("click", function() {
     $("nav").classList.toggle("open")
@@ -4074,11 +4222,26 @@ function l2Key(e) {
 
 function l2Fetch() {
     $("l2count").textContent = t("l2_loading");
-    return l2Load().then(function(all) {
-        l2Rows = all;
-        l2Render();
+    var loading = l2Load(),
+        gen = l2Gen;
+    return loading.then(function(all) {
+        return getJSON("/dhcp_bindings.json").catch(function() {
+            return [];
+        }).then(function(bindings) {
+            if (gen !== l2Gen) return;
+            var addresses = {};
+            bindings.forEach(function(binding) {
+                addresses[binding.vlan + "/" + binding.mac.toLowerCase()] = binding.ip;
+            });
+            all.forEach(function(e) {
+                if (e.pport !== "CPU")
+                    e.ip = addresses[e.vlan + "/" + e.mac.toLowerCase()];
+            });
+            l2Rows = all;
+            l2Render();
+        });
     }).catch(function(e) {
-        if (e.message !== "stale") $("l2count").textContent = t("l2_failed")
+        if (gen === l2Gen && e.message !== "stale") $("l2count").textContent = t("l2_failed")
     });
 }
 
@@ -4097,13 +4260,16 @@ function l2Render() {
     var shown = 0;
     rows.forEach(function(e) {
         var ty = t(e.stat ? "l2_static" : "l2_learned");
-        var hay = (e.mac + " " + e.vlan + " " + e.where + " " + ty).toLowerCase();
+        var hay = (e.mac + " " + (e.ip || "") + " " + e.vlan + " " + e.where + " " + ty).toLowerCase();
         if (f && hay.indexOf(f) < 0) return;
         shown++;
         var tr = tb.insertRow();
         tr.insertCell().textContent = e.where;
         tr.insertCell().className = "mono";
         tr.cells[1].textContent = e.mac;
+        var ip = tr.insertCell();
+        ip.className = "mono";
+        ip.textContent = e.ip || "\u2014";
         tr.insertCell().textContent = e.vlan;
         tr.insertCell().textContent = ty;
         var dc = tr.insertCell();
@@ -4795,10 +4961,59 @@ function sysLoad() {
         if (sl[0] && sl[0] !== "0.0.0.0") $("sy-sysip").value = sl[0];
         if (sl[1]) $("sy-sysport").value = sl[1];
         if (S.info.session_timeout) $("sy-sesstmo").value = S.info.session_timeout;
+        needPorts(dhcpSnoopRender);
     }).catch(function() {});
     cfgReload();
     dnsLoad();
 }
+
+function dhcpSnoopRender() {
+    if (typeof S.info.dhcp_snoop !== "boolean") return;
+    var container = $("sy-dhcp-trust-ports");
+    container.textContent = "";
+    S.ports.forEach(function(port) {
+        var checkbox = h("input", { type: "checkbox", value: port.port });
+        checkbox.checked = S.info.dhcp_trusted_ports.includes(port.port);
+        container.appendChild(h("label", null, [checkbox, document.createTextNode(String(port.port))]));
+    });
+    $("sy-dhcp-snoop-on").checked = S.info.dhcp_snoop;
+    $("sy-dhcp-snoop-apply").disabled = true;
+    $("sy-dhcp-snoop").disabled = false;
+}
+
+$("sy-dhcp-snoop").addEventListener("change", function() {
+    $("sy-dhcp-snoop-apply").disabled = false;
+});
+$("sy-dhcp-snoop-apply").addEventListener("click", function() {
+    var enabled = $("sy-dhcp-snoop-on").checked;
+    var ports = Array.from($("sy-dhcp-trust-ports").querySelectorAll("input:checked"), function(input) {
+        return Number(input.value);
+    }).sort(function(a, b) { return a - b; });
+    if (enabled && !ports.length) {
+        toast(t("sy_dhcp_trust_required"), "err");
+        return;
+    }
+    var trusted = new Set(S.info.dhcp_trusted_ports);
+    var commands = [];
+    if (!enabled && S.info.dhcp_snoop) commands.push("dhcp snooping off");
+    if (ports.length !== trusted.size || ports.some(function(port) { return !trusted.has(port); }))
+        commands.push("dhcp snooping trust " + (ports.join(" ") || "none"));
+    if (enabled && !S.info.dhcp_snoop) commands.push("dhcp snooping on");
+    if (!commands.length) {
+        this.disabled = true;
+        return;
+    }
+    var apply = this;
+    var controls = $("sy-dhcp-snoop");
+    controls.disabled = true;
+    postCmds(commands).catch(function(error) {
+        toast(error.message, "err");
+    }).then(pollInfo).then(dhcpSnoopRender).catch(function(error) {
+        toast(error.message, "err");
+        apply.disabled = false;
+        controls.disabled = false;
+    });
+});
 
 function dnsLoad() {
     return api("/cmd", {
@@ -5112,8 +5327,9 @@ var CONF_OVERWRITE = [
     /^stp\s+(prio|hello|maxage|fwd|txhold|version|pathcost|bpdu)\b/,
     /^stp\s+(port\s+\d{1,2}|lag\s+[1-4])\s+(edge|cost|prio|guard|filter|p2p)\b/,
     /^igmp\b/, /^mtu\s+\d{1,2}\b/, /^storm\s+\d{1,2}\s+(bcast|mcast|ucast|umcast)\b/,
+    /^acl\s+\d{1,2}\b/, /^acl\s+(meter|field)\s+\d{1,2}\b/, /^acl\s+counter\s+\d{1,2}\s+(mode|width)\b/, /^acl\s+gpio\s+([0-3]|polarity)\b/, /^acl\s+default\b/, /^dhcp\s+snooping\s+trust\b/,
 ];
-var CONF_TOGGLE = [/^(syslog)\s+(on|off)$/, /^(ntp)\s+(on|off)$/, /^(stp)\s+(on|off)$/, /^(lldp)\s+(on|off)$/, /^(stp\s+(port\s+\d{1,2}|lag\s+[1-4]))\s+(on|off)$/];
+var CONF_TOGGLE = [/^(dhcp snooping)\s+(on|off)$/, /^(syslog)\s+(on|off)$/, /^(ntp)\s+(on|off)$/, /^(stp)\s+(on|off)$/, /^(lldp)\s+(on|off)$/, /^(stp\s+(port\s+\d{1,2}|lag\s+[1-4]))\s+(on|off)$/];
 
 function mergeConf(base, texts) {
     var conf = base.slice();
@@ -5156,11 +5372,22 @@ function mergeConf(base, texts) {
                 return;
             }
             if (line === "ip dhcp") drop(/^(netmask|gw|dns server) /);
+            if ((m = line.match(/^acl (\d{1,2}) off$/))) {
+                var n = +m[1];
+                do {
+                    drop(new RegExp("^acl " + n + " "));
+                    n++
+                } while (conf.some(function(c) {
+                    return c.indexOf("acl " + n + " and ") === 0
+                }));
+                return;
+            }
             if (!isConfCmd(line)) return;
             if ((m = line.match(/^port (\d{1,2}) name$/))) {
                 drop(new RegExp("^port " + m[1] + " name( |$)"));
                 return;
             }
+            if ((m = line.match(/^acl counter (\d{1,2}) /))) line = "acl counter " + ((+m[1]) & ~1) + line.slice(m[0].length - 1);
             if ((m = line.match(/^ingress (.+)$/))) {
                 if (/^[tua]$/.test(m[1])) {
                     drop(/^ingress /);
@@ -5213,22 +5440,33 @@ function mergeConf(base, texts) {
                     break;
                 }
             }
+            var at = conf.length,
+                mg = /^vlan \d{1,4} mgmt$/.test(line);
             for (var j = 0; j < CONF_OVERWRITE.length; j++) {
                 var rx = CONF_OVERWRITE[j];
                 if (rx.test(line)) {
                     var key = line.match(rx)[0];
-                    conf = conf.filter(function(item) {
-                        return !(item === key || (item.indexOf(key + " ") === 0 &&
-                            !/\smgmt$/.test(item) && item.indexOf(key + " name ") !== 0 && item.indexOf(key + " lldp ") !== 0));
+                    conf = conf.filter(function(item, i) {
+                        var hit = item === key || (mg && /^vlan \d{1,4} mgmt$/.test(item)) || (item.indexOf(key + " ") === 0 &&
+                            !/\smgmt$/.test(item) && item.indexOf(key + " name ") !== 0 && item.indexOf(key + " lldp ") !== 0);
+                        if (hit && i < at) at = i;
+                        return !hit;
                     });
                     break;
                 }
             }
-            if (/^vlan \d{1,4} mgmt$/.test(line)) drop(/^vlan \d{1,4} mgmt$/);
-            conf.push(line);
+            conf.splice(at, 0, line);
         });
     });
-    return conf;
+    var rules = conf.filter(function(c) {
+            return /^acl \d{1,2} /.test(c)
+        }).sort(function(a, b) {
+            return a.split(" ")[1] - b.split(" ")[1]
+        }),
+        k = 0;
+    return conf.map(function(c) {
+        return /^acl \d{1,2} /.test(c) ? rules[k++] : c
+    });
 }
 
 function writeConfig(txt, title, fromLog) {
@@ -5527,6 +5765,38 @@ tabHooks.fw = {
     enter: function() {
         pollInfo().then(fwCheck).catch(function() {});
     },
+};
+function wolSend() {
+    var mac = $("wolmac").value.trim();
+    var vlan = $("wolvlan").value;
+    if (!/^([0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}$/.test(mac)) {
+        toast(t("wol_mac_err"), "err");
+        return;
+    }
+    if ($("wolvlan").validity.badInput || (vlan !== "" &&
+        (!/^\d{1,4}$/.test(vlan) || +vlan > 4094))) {
+        toast(t("wol_vlan_err"), "err");
+        return;
+    }
+    var cmd = "wol " + mac.replace(/-/g, ":");
+    if (vlan !== "") cmd += " " + vlan;
+    postCmd(cmd, true).then(function() {
+        toast(t("wol_sent"), "ok");
+    }).catch(function(error) {
+        toast(error.message, "err");
+    });
+}
+$("wolsend").addEventListener("click", wolSend);
+$("wolmac").addEventListener("keydown", function(e) {
+    if (e.key === "Enter") wolSend();
+});
+$("wolvlan").addEventListener("keydown", function(e) {
+    if (e.key === "Enter") wolSend();
+});
+tabHooks.wol = {
+    enter: function() {
+        $("wolmac").focus();
+    }
 };
 
 window.addEventListener("hashchange", function() {

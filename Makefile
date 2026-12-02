@@ -212,6 +212,7 @@ $(CONFIG):
 SRCS = \
 	$(MACHINE_SRC) \
 	$(MACHINE_INIT_SRC) \
+	machine.c \
 	cmd_editor.c \
 	cmd_parser.c \
 	dhcp.c \
@@ -231,6 +232,9 @@ SRCS = \
 
 # RTL837x
 SRCS += \
+	rtl837x_acl.c \
+	rtl837x_acl_cmd.c \
+	rtl837x_dhcp_snoop.c \
 	rtl837x_bandwidth.c \
 	rtl837x_cabletest.c \
 	rtl837x_flash.c \
@@ -243,6 +247,7 @@ SRCS += \
 	rtl837x_pins.c\
 	rtl837x_port.c \
 	rtl837x_stp.c \
+	rtl837x_serdes.c \
 	rtl837x_lldp.c \
 	rtl837x_storm.c \
 	rtl837x_lacp.c \

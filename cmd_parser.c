@@ -15,6 +15,8 @@
 #include "rtl837x_sfr.h"
 #include "rtl837x_stp.h"
 #include "rtl837x_lacp.h"
+#include "rtl837x_acl.h"
+#include "rtl837x_dhcp_snoop.h"
 #include "rtl837x_igmp.h"
 #include "rtl837x_bandwidth.h"
 #include "rtl837x_lldp.h"
@@ -262,12 +264,9 @@ uint8_t atoi_short(uint8_t idx)
  * Store the value in atoi_results_u8.
  */
 uint8_t cmd_parse_port(uint8_t idx) {
-	uint8_t port = cmd_buffer[idx] - '0' - 1;
-	if (port > 8)
-		return 0;
-
-	port = machine.phys_to_log_port[port];
-	if (!MACHINE_PORT_VALID(port))
+	uint8_t port = cmd_buffer[idx] - '0';
+	port = phys_to_log_port(port);
+	if ((int8_t)port < 0)
 		return 0;
 
 	atoi_results_u8 = port;
@@ -500,6 +499,86 @@ void parse_mac_cmd(void)
 }
 
 
+#define WOL_ETHERTYPE 0x0842
+#define WOL_MAGIC_LEN 102
+#define WOL_FRAME_LEN (ETHER_HEADER_SIZE + WOL_MAGIC_LEN)
+
+/* Separate from uIP's live RX buffer. TX DMA rounds up to an 8-byte boundary. */
+static __xdata uint8_t wol_frame[RTL_FRAME_DESC_SIZE + WOL_FRAME_LEN + 7];
+
+/*
+ * Wake-on-LAN magic packet: 6 x 0xff followed by the target MAC repeated 16
+ * times, sent as an Ethernet frame with EtherType 0x0842. The optional second
+ * argument selects the VLAN; without it the management VLAN is used. VLAN 0
+ * sends the frame untagged.
+ */
+void parse_wol(void)
+{
+	__xdata uint8_t *p;
+	__xdata uint16_t vlan;
+	uint8_t n;
+
+	if (cmd_words_len < 2 || cmd_words_len > 3) {
+		cmd_error("wol <aa:bb:cc:dd:ee:ff> [vlan]\n");
+		return;
+	}
+	if (!parse_mac(cmd_words_b[1])) {
+		cmd_error("Invalid MAC address\n");
+		return;
+	}
+	if ((mac_parse_result[0] & 0x01) ||
+	    !(mac_parse_result[0] | mac_parse_result[1] | mac_parse_result[2] |
+	      mac_parse_result[3] | mac_parse_result[4] | mac_parse_result[5])) {
+		cmd_error("Wake-on-LAN needs a unicast MAC address\n");
+		return;
+	}
+
+	vlan = management_vlan;
+	if (cmd_words_len == 3) {
+		uint8_t digits = atoi_short(cmd_words_b[2]);
+
+		if (!digits || atoi_results_short > 4094 ||
+		    !cmd_is_space_or_nul(cmd_words_b[2] + digits)) {
+			cmd_error("VLAN must be 0..4094\n");
+			return;
+		}
+		vlan = atoi_results_short;
+		if (vlan) {
+			vlan_get(vlan);
+			if (!(sfr_data[0] & 0x02)) {
+				cmd_error("VLAN ");
+				print_short(vlan);
+				print_string(" does not exist\n");
+				return;
+			}
+		}
+	}
+
+	print_string("Wake-on-LAN to ");
+	print_mac(mac_parse_result);
+	if (vlan) {
+		print_string(" on VLAN ");
+		print_short(vlan);
+	} else {
+		print_string(" untagged");
+	}
+	write_char('\n');
+
+	p = &wol_frame[RTL_FRAME_DESC_SIZE];
+	memset(p, 0xff, 6);			/* broadcast destination */
+	memcpy(p + 6, uip_ethaddr.addr, 6);
+	p[12] = WOL_ETHERTYPE >> 8;
+	p[13] = WOL_ETHERTYPE & 0xff;
+	p += ETHER_HEADER_SIZE;
+	memset(p, 0xff, 6);
+	for (n = 0; n < 16; n++)
+		memcpy(p + 6 + n * 6, mac_parse_result, 6);
+
+	tcpip_output_vlan(wol_frame, WOL_FRAME_LEN, vlan);
+	print_string("Magic packet sent\n");
+}
+
+
 void parse_lag(void)
 {
 	__xdata uint8_t group;
@@ -615,6 +694,56 @@ void parse_lag_hash(void)
 	return;
 err:
 	cmd_error("laghash <1-4> [smac|dmac|sip|dip|sport|dport]\n");
+}
+
+
+void parse_acl(void)
+{
+	acl_cmd();
+}
+
+
+void parse_dhcp_snooping(void)
+{
+	if (cmd_words_len < 2 || !cmd_compare(1, "snooping"))
+		goto err;
+	if (cmd_words_len == 2) {
+		print_string(dhcp_snoop_on ? "DHCP snooping on, trusted ports:" : "DHCP snooping off, trusted ports:");
+		for (uint8_t p = MACHINE_MIN_PORT; p <= MACHINE_MAX_PORT; p++) {
+			if (dhcp_snoop_trust & ((uint16_t)1 << p)) {
+				write_char(' ');
+				write_char('0' + machine.log_to_phys_port[p]);
+			}
+		}
+		write_char('\n');
+		return;
+	}
+	if (cmd_words_len == 3 && cmd_compare(2, "on")) {
+		dhcp_snoop_on = 1;
+		if (save_cmd && !dhcp_snoop_trust)
+			print_string("DHCP snooping: no trusted port, replies are not filtered until one is set\n");
+	} else if (cmd_words_len == 3 && cmd_compare(2, "off")) {
+		dhcp_snoop_on = 0;
+	} else if (cmd_words_len == 3 && cmd_compare(2, "binding")) {
+		dhcp_snoop_show();
+		return;
+	} else if (cmd_words_len == 4 && cmd_compare(2, "trust") && cmd_compare(3, "none")) {
+		dhcp_snoop_trust = 0;
+	} else if (cmd_words_len >= 4 && cmd_compare(2, "trust")) {
+		uint16_t trust = 0;
+		for (uint8_t w = 3; w < cmd_words_len; w++) {
+			if (!cmd_parse_port_separator(cmd_words_b[w]))
+				goto err;
+			trust |= (uint16_t)1 << atoi_results_u8;
+		}
+		dhcp_snoop_trust = trust;
+	} else {
+		goto err;
+	}
+	dhcp_snoop_apply();
+	return;
+err:
+	cmd_error("dhcp snooping [on | off | binding | trust (none | <port>...)]\n");
 }
 
 
@@ -938,7 +1067,7 @@ void parse_port(void)
 	if (cmd_compare(2, "show")) {
 		print_string("Name: ");
 		print_string_x(port_names[phy_settings.port]);
-		if (!machine.is_sfp[phy_settings.port]) {
+		if (port_to_sds_usage(phy_settings.port) != SDS_SFP) {
 			phy_show(phy_settings.port);
 		} else {
 			write_char('\n');
@@ -964,7 +1093,7 @@ void parse_port(void)
 		} else {
 			cmd_error("Unknown port <port> lldp [block|permit] command\n");
 		}
-	} else if (machine.is_sfp[phy_settings.port]) {
+	} else if (port_to_sds_usage(phy_settings.port) == SDS_SFP) {
 		print_string(" is SFP no PHY information available.\n");
 	} else if (cmd_compare(2, "cabletest")) {
 		if (cmd_words_len > 3 && cmd_compare(3, "show"))
@@ -1093,14 +1222,19 @@ bool sfp_print_measurements(uint8_t sfp)
 void parse_sfp(void)
 {
 	uint8_t slot;
+	uint8_t port;
 
 	if (cmd_words_len != 1 && cmd_words_len != 3)
 		goto err;
 
 	if (cmd_words_len == 1) {
-		for (slot = 0; slot < machine.n_sfp; slot++) {
-			print_string("\nSlot "); write_char('1' + slot);
-			if (gpio_pin_test(machine.sfp_port[slot].pin_detect)) {
+		for (slot = 0; slot < 2; slot++) {
+			if (machine.sds_settings[slot].usage != SDS_SFP)
+				continue;
+
+			port = slot ? MAC_SDS1 : MAC_SDS0;
+			print_string("\nPort "); print_phys_port(port);
+			if (gpio_pin_test(machine.sds_settings[slot].sds_settings_t.sfp.pin_detect)) {
 				print_string(" - empty\n");
 				continue;
 			}
@@ -1116,19 +1250,20 @@ void parse_sfp(void)
 		}
 		return;
 	}
-	uint8_t idx = cmd_words_b[1];
-	uint8_t ret = atoi_byte(idx);
-	idx += ret;
-	slot = atoi_results_u8 - 1;
-	if (ret == 0 || !cmd_is_space(idx) || slot > 1) {
+	uint8_t ret = cmd_parse_port_separator(cmd_words_b[1]);
+	port = atoi_results_u8;
+	if (ret == 0) {
 		cmd_error("Illegal SFP slot number\n");
 		return;
 	}
-	if (slot >= machine.n_sfp) {
-		cmd_error("SFP slot not present\n");
+
+	int8_t sds = port_to_sds(port);
+	if (sds < 0 || machine.sds_settings[sds].usage != SDS_SFP) {
+		cmd_error("This is not SFP port\n");
 		return;
 	}
 
+	slot = (uint8_t)sds;
 	if (cmd_compare(2, "10g")) {
 		print_string(" 10G\n");
 		sfp_speed[slot] = SFP_SPEED_10G;
@@ -1151,7 +1286,7 @@ void parse_sfp(void)
 	handle_sfp();
 	return;
 err:
-	cmd_error("\nUsage:\n\tsfp\n\tsfp [1|2] [1g|2g5|10g]\n");
+	cmd_error("Usage:\n\ttsfp [<PORT> [1g|2g5|10g]]\n");
 }
 
 
@@ -1512,8 +1647,6 @@ void parse_eee(void)
 	__xdata uint8_t speed = EEE_2G5;
 	__xdata uint8_t speed_word = 0;
 
-	if (machine.n_10g)
-		speed = EEE_10G;
 	// Check if word 2 is a speed (contains 'g' or 'm') or a port number
 	if (cmd_words_len >= 3) {
 		uint8_t idx = cmd_words_b[2];
@@ -1535,6 +1668,19 @@ void parse_eee(void)
 				speed_word = 3;
 		}
 	}
+
+	if (port_to_sds_usage(port) == SDS_EPHY) {
+		uint8_t sds = port_to_sds(port);
+		uint8_t phy_type = machine.sds_settings[sds].sds_settings_t.ephy.type;
+		switch (get_phy_max_speed(phy_type)) {
+			case PHY_SPEED_10G:
+				speed = EEE_10G;
+				break;
+			default:
+				break;
+		}
+	}
+
 	// Parse speed if found
 	if (speed_word > 0) {
 		if (cmd_compare(speed_word, "100m"))
@@ -2005,6 +2151,8 @@ void cmd_parser(void) __banked
 			}
 		} else if (cmd_compare(0, "mac")) {
 			parse_mac_cmd();
+		} else if (cmd_compare(0, "wol")) {
+			parse_wol();
 		} else if (cmd_compare(0, "hostname")) {
 			/* "hostname" alone reports the current name; "hostname <text>"
 			 * sets it, sanitized to JSON-safe printable ASCII. A name with
@@ -2056,6 +2204,10 @@ void cmd_parser(void) __banked
 			parse_lag();
 		} else if (cmd_compare(0, "laghash")) {
 			parse_lag_hash();
+		} else if (cmd_compare(0, "acl")) {
+			parse_acl();
+		} else if (cmd_compare(0, "dhcp")) {
+			parse_dhcp_snooping();
 		} else if (cmd_compare(0, "sds")) {
 			print_reg(RTL837X_REG_SDS_MODES);
 			write_char('\n');

@@ -15,6 +15,7 @@
 #include "rtl837x_flash.h"
 #include "syslog.h"
 #include "dhcp.h"
+#include "rtl837x_dhcp_snoop.h"
 #include "rtl837x_phy.h"
 #include <test/support.h>
 #include "rtl837x_lacp.h"
@@ -63,9 +64,7 @@ uint8_t *hex = (uint8_t *)hex_chars;
 #endif
 const struct machine machine = {
 	.machine_name = "HOSTTEST",
-	.n_sfp = 0,
 	.log_to_phys_port = { 1, 2, 3, 4, 5, 6, 7, 8, 9 },
-	.phys_to_log_port = { 0, 1, 2, 3, 4, 5, 6, 7, 8 },
 };
 struct machine_runtime machine_detected = { .isRTL8373 = RTLP_TEST_IS8373 };
 
@@ -87,6 +86,11 @@ char     port_names[9][PORT_NAME_SIZE];
 struct flash_region_t flash_region;
 struct syslog_state syslog_state;
 struct dhcp_state dhcp_state;
+#ifndef RTLP_TEST_REAL_DHCP_SNOOP
+uint8_t dhcp_snoop_on;
+uint16_t dhcp_snoop_trust;
+struct dhcp_binding dhcp_bind[DHCP_BIND_MAX];
+#endif
 bool     stp_enabled;
 bool lldp_enabled;
 uint16_t lldp_logical_port_status;
