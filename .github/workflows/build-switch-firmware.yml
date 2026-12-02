@@ -9,7 +9,7 @@ on:
       machines:
         description: '机型名，空格或逗号分隔可写多个（留空=全部 79 个，很慢）'
         required: false
-        default: 'DOTX_DX_1006N'
+        default: 'IKUAI_IK_S3009MT'
         type: string
       release:
         description: '编译成功后发布 Release（正式版，非 prerelease）'
@@ -20,12 +20,6 @@ on:
         required: false
         default: ''
         type: string
-      cpu_hz:
-        description: '覆盖所选机型的 BOARD_CPU_HZ（默认 125000000；编非 125MHz 的机型请留空）'
-        required: false
-        default: '125000000'
-        type: string
-
 permissions:
   contents: write
 
