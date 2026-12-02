@@ -5,6 +5,11 @@
     "pcb": "DOTX_DX_1006N",
     "profile_header": "machine/DOTX_DX_1006N.h"
   },
+   {
+    "machine": "IKUAI_IK_S3009MT",
+    "friendly_name": "iKuai IK-S3009MT",
+    "pcb": "IK_S3009MT"
+  },
   {
     "machine": "DOTX_DX_1009N",
     "friendly_name": "DOTX DX-1009N",
