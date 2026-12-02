@@ -20,6 +20,7 @@
 #include "syslog.h"
 #include "dhcp.h"
 #include "rtl837x_dhcp_snoop.h"
+#include "ping.h"
 
 // #define DEBUG
 #include "debug.h"
@@ -374,6 +375,27 @@ err:
 }
 
 
+void send_ping(void) __reentrant
+{
+	slen = strtox(outbuf, HTTP_RESPONSE_JSON);
+	str_code_to_html("{\"status\":");
+	itoa_html(ping_result.status);
+	str_code_to_html(",\"sent\":");
+	itoa16_html(ping_result.sent);
+	str_code_to_html(",\"received\":");
+	itoa16_html(ping_result.received);
+	str_code_to_html(",\"lost\":");
+	itoa16_html(ping_result.lost);
+	str_code_to_html(",\"min\":");
+	itoa16_html(ping_result.min_ms);
+	str_code_to_html(",\"max\":");
+	itoa16_html(ping_result.max_ms);
+	str_code_to_html(",\"avg\":");
+	itoa16_html(ping_result.received ?
+		(ping_result.total_ms + ping_result.received / 2) / ping_result.received : 0);
+	char_to_html('}');
+}
+
 void send_dhcp_bindings(void)
 {
 	slen = strtox(outbuf, HTTP_RESPONSE_JSON);
@@ -399,6 +421,11 @@ void send_dhcp_bindings(void)
 			if (j)
 				char_to_html('.');
 			itoa_html(binding->ip[j]);
+		}
+		if (binding->hostname[0]) {
+			str_code_to_html("\",\"hostname\":\"");
+			for (uint8_t j = 0; j < DHCP_HOSTNAME_MAX && binding->hostname[j]; j++)
+				char_to_html(binding->hostname[j]);
 		}
 		str_code_to_html("\"}");
 	}

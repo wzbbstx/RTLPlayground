@@ -31,7 +31,9 @@
 #include "phy.h"
 #include "syslog.h"
 #include "dns.h"
+#include "ping.h"
 #include "ntp.h"
+#include "wol.h"
 #include "timer.h"
 #include "httpd/page_impl.h"
 #include "boot.h"
@@ -1043,6 +1045,7 @@ void handle_rx(void)
 			if ((!management_vlan || management_vlan == rx_packet_vlan)
 			    && ((uip_buf[0] & 1) || !memcmp(uip_buf, uip_ethaddr.addr, 6))) {
 				uip_arp_ipin();
+				ping_reply();
 				uip_input();
 				if (uip_len) {
 					// Add ethernet frame
@@ -1266,6 +1269,7 @@ static void handle_tick(void)
 		acl_poll();
 		if (dhcp_snoop_on)
 			dhcp_snoop_tick();
+		wol_tick();
 		link_irq = 1;
 		// Age the ARP cache: uip_arp_timer() expects a 10 s cadence
 		if (++arp_age_secs >= 10) {
@@ -1286,6 +1290,7 @@ static void handle_tick(void)
 	}
 	health_phase(HEALTH_PH_SFP);
 	handle_tx();
+	ping_poll();
 	health_phase(HEALTH_PH_TX);
 	if (stp_enabled) {
 		uint8_t n = STP_CATCH_UP;
@@ -1778,6 +1783,7 @@ void main(void)
 	syslog_init();
 	dns_init();
 	ntp_init();
+	wol_init();
 
 #ifdef DEBUG
 	// This register seems to work on the RTL8373 only if also the SDS
@@ -1804,6 +1810,7 @@ void main(void)
 	trap_init();
 	vlan_setup();
 	port_l2_setup();
+	mld_enabled = 0;
 	igmp_setup();
 	bandwidth_setup();
 	uip_init();

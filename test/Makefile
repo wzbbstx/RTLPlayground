@@ -38,7 +38,9 @@ TESTS = $(BUILDDIR)/test_cmd_editor \
         $(BUILDDIR)/test_lacp \
         $(BUILDDIR)/test_igmp \
         $(BUILDDIR)/test_acl \
-        $(BUILDDIR)/test_dhcp_snoop
+        $(BUILDDIR)/test_dhcp_snoop \
+        $(BUILDDIR)/test_ping \
+        $(BUILDDIR)/test_wol
 
 # The table tests link the register mock and one environment file; stub/
 # stands in for the two headers a firmware build generates.
@@ -106,6 +108,12 @@ $(BUILDDIR)/test_httpd_tx: $(SRCROOT)/sessions.c
 $(BUILDDIR)/test_cpu_vlan_restricted: CFLAGS += -DMACHINE_MAX_PORT=7
 $(BUILDDIR)/test_cpu_vlan_8372: CFLAGS += -DMACHINE_MAX_PORT=7 -DMACHINE_MIN_PORT=3 -DRTLP_TEST_IS8373=0
 $(BUILDDIR)/test_cpu_vlan_full $(BUILDDIR)/test_cpu_vlan_restricted $(BUILDDIR)/test_cpu_vlan_8372: test_cpu_vlan.c $(TABLE_ENV) | $(BUILDDIR)
+	$(CC) $(CFLAGS) $(filter %.c,$^) -o $@ $(LDFLAGS)
+
+$(BUILDDIR)/test_ping: test_ping.c $(SRCROOT)/ping.c $(SRCROOT)/ping.h $(SRCROOT)/timer.c | $(BUILDDIR)
+	$(CC) $(CFLAGS) $(filter %.c,$^) -o $@ $(LDFLAGS)
+
+$(BUILDDIR)/test_wol: test_wol.c $(SRCROOT)/wol.c $(SRCROOT)/wol.h | $(BUILDDIR)
 	$(CC) $(CFLAGS) $(filter %.c,$^) -o $@ $(LDFLAGS)
 
 run: $(TESTS)
