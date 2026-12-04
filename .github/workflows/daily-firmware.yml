@@ -65,6 +65,7 @@ jobs:
       env:
         TARGETS: ${{ matrix.targets }}
       run: |
+        # 时区默认为北京时区--export TZ=Asia/Shanghai
         export TZ=Asia/Shanghai
         mkdir -p output/release
         short_sha=${GITHUB_SHA:0:12}
