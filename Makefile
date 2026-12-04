@@ -1,5 +1,5 @@
-build_timeA=$(TZ=Asia/Shanghai date +%Y%m%d-%H%M)
-VERSION="0.1.0-大雕出品-${build_timeA}"
+build_timeA := $(shell TZ=Asia/Shanghai date +%Y%m%d-%H%M)
+VERSION := 0.1.0-大雕出品-${build_timeA}
 
 # VERSION=0.1.0
 IMAGESIZE = 524288
@@ -134,7 +134,8 @@ else
 	GIT_VERSION := $(GIT_VERSION)-dirty
 endif
 
-VERSION_EXTENSION = v$(VERSION)-$(GIT_VERSION)
+# 原来：VERSION_EXTENSION = v$(VERSION)-$(GIT_VERSION)
+VERSION_EXTENSION = v$(VERSION)
 FILENAME_EXTENSION = $(VERSION_EXTENSION)-$(MACHINE)
 
 # Path and file name of the final image. BUILDDIR still holds the intermediate
