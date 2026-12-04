@@ -9,14 +9,15 @@
 # 修改后：  VERSION_EXTENSION = v$(VERSION)
 #
 # 修改为北京时间
-# 原始：BUILD_DATE := $(shell date +"%Y-%m-%d %H:%M:%S")
+# 修改为北京时间---参考 $(shell TZ=Asia/Shanghai date +%Y%m%d%H%M)
+# BUILD_DATE := $(shell date +"%Y-%m-%d %H:%M:%S") #原始的
 # BUILD_DATE := $(shell TZ=Asia/Shanghai date +"%Y-%m-%d %H:%M:%S")
 # else
-# 原始：BUILD_DATE := $(shell date -u -d @$(SOURCE_DATE_EPOCH) +"%Y-%m-%d %H:%M:%S" 2>/dev/null \
-# BUILD_DATE := $(shell TZ=Asia/Shanghai date -u -d @$(SOURCE_DATE_EPOCH) +"%Y-%m-%d %H:%M:%S" 2>/dev/null \
-#	|| date -u -r $(SOURCE_DATE_EPOCH) +"%Y-%m-%d %H:%M:%S")
+# BUILD_DATE := $(shell date -u -d @$(SOURCE_DATE_EPOCH) +"%Y-%m-%d %H:%M:%S" 2>/dev/null \ #原始的
+# || date -u -r $(SOURCE_DATE_EPOCH) +"%Y-%m-%d %H:%M:%S") #原始的
+# BUILD_DATE := $(shell TZ=Asia/Shanghai date -d @$(SOURCE_DATE_EPOCH) +"%Y-%m-%d %H:%M:%S" 2>/dev/null \
+#	|| TZ=Asia/Shanghai date -r $(SOURCE_DATE_EPOCH) +"%Y-%m-%d %H:%M:%S")
 # endif
-#
 
 build_timeA := $(shell TZ=Asia/Shanghai date +%Y%m%d%H%M)
 VERSION := 0.1.0-大雕出品-${build_timeA}
