@@ -178,13 +178,12 @@ OUTPUT ?= $(OUTPUT_DIR)/$(OUTPUT_NAME)
 # (BUILD_DATE is baked into the image and covered by the trailing CRC).
 SOURCE_DATE_EPOCH ?= $(shell git show -s --format=%ct HEAD 2>/dev/null)
 ifeq ($(SOURCE_DATE_EPOCH),)
-
 # 修改为北京时间---参考 $(shell TZ=Asia/Shanghai date +%Y%m%d%H%M)
-# BUILD_DATE := $(shell date +"%Y-%m-%d %H:%M:%S")
-BUILD_DATE := $(shell TZ=Asia/Shanghai date +"%Y-%m-%d %H:%M:%S")
+BUILD_DATE := $(shell date +"%Y-%m-%d %H:%M:%S")
+# BUILD_DATE := $(shell TZ=Asia/Shanghai date +"%Y-%m-%d %H:%M:%S")
 else
-# BUILD_DATE := $(shell date -u -d @$(SOURCE_DATE_EPOCH) +"%Y-%m-%d %H:%M:%S" 2>/dev/null \
-BUILD_DATE := $(shell TZ=Asia/Shanghai date -u -d @$(SOURCE_DATE_EPOCH) +"%Y-%m-%d %H:%M:%S" 2>/dev/null \
+BUILD_DATE := $(shell date -u -d @$(SOURCE_DATE_EPOCH) +"%Y-%m-%d %H:%M:%S" 2>/dev/null \
+#BUILD_DATE := $(shell TZ=Asia/Shanghai date -u -d @$(SOURCE_DATE_EPOCH) +"%Y-%m-%d %H:%M:%S" 2>/dev/null \
 	|| date -u -r $(SOURCE_DATE_EPOCH) +"%Y-%m-%d %H:%M:%S")
 endif
 
