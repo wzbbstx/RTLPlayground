@@ -67,7 +67,7 @@ jobs:
       run: |
         mkdir -p output/release
         short_sha=${GITHUB_SHA:0:12}
-        build_time=$(TZ=Asia/Shanghai date +%Y%m%d%H%M)
+        build_time=$(TZ=Asia/Shanghai date +%Y%m%d%-H%M)
         ver_str="lean-${build_time}"
         read -ra targets <<< "$TARGETS"
         for target in "${targets[@]}"; do
