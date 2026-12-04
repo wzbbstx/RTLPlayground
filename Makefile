@@ -182,8 +182,8 @@ ifeq ($(SOURCE_DATE_EPOCH),)
 BUILD_DATE := $(shell date +"%Y-%m-%d %H:%M:%S")
 # BUILD_DATE := $(shell TZ=Asia/Shanghai date +"%Y-%m-%d %H:%M:%S")
 else
-BUILD_DATE := $(shell date -u -d @$(SOURCE_DATE_EPOCH) +"%Y-%m-%d %H:%M:%S" 2>/dev/null \
 #BUILD_DATE := $(shell TZ=Asia/Shanghai date -u -d @$(SOURCE_DATE_EPOCH) +"%Y-%m-%d %H:%M:%S" 2>/dev/null \
+BUILD_DATE := $(shell date -u -d @$(SOURCE_DATE_EPOCH) +"%Y-%m-%d %H:%M:%S" 2>/dev/null \
 	|| date -u -r $(SOURCE_DATE_EPOCH) +"%Y-%m-%d %H:%M:%S")
 endif
 
