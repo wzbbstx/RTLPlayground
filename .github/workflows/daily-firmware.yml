@@ -68,7 +68,7 @@ jobs:
         mkdir -p output/release
         short_sha=${GITHUB_SHA:0:12}
         build_time=$(TZ=Asia/Shanghai date +%Y%m%d-%H%M)
-        ver_str="大雕版-${build_time}"
+        ver_str="lean-${build_time}"
         read -ra targets <<< "$TARGETS"
         for target in "${targets[@]}"; do
           image="output/release/rtlplayground-${ver_str}-${short_sha}-${target}.bin"
