@@ -1,4 +1,7 @@
-VERSION=0.1.0
+build_timeA=$(TZ=Asia/Shanghai date +%Y%m%d-%H%M)
+VERSION="0.1.0-大雕版-${build_timeA}"
+
+# VERSION=0.1.0
 IMAGESIZE = 524288
 DEFAULT_CONFIG_LOCATION = 454656
 CONFIG_LOCATION = 458752
