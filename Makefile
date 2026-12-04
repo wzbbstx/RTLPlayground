@@ -2,7 +2,7 @@
 # 此文件共有两处修改--20261204
 #
 # 修改前：  VERSION=0.1.0
-# 修改后：  build_timeA := $(shell TZ=Asia/Shanghai date +%Y%m%d-%H%M)
+# 修改后：  build_timeA := $(shell TZ=Asia/Shanghai date +%Y%m%d%H%M)
 #                VERSION := 0.1.0-大雕出品-${build_timeA}
 #
 # 修改前： VERSION_EXTENSION = v$(VERSION)-$(GIT_VERSION)
@@ -10,7 +10,7 @@
 #
 #
 
-build_timeA := $(shell TZ=Asia/Shanghai date +%Y%m%d-%H%M)
+build_timeA := $(shell TZ=Asia/Shanghai date +%Y%m%d%H%M)
 VERSION := 0.1.0-大雕出品-${build_timeA}
 
 # VERSION=0.1.0
