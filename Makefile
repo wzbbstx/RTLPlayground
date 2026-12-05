@@ -1,5 +1,5 @@
 # 目录所在RTLPlayground/------Makefile文件(在根目录下面) 
-# 此文件共有三处修改--20261204 22:41
+# 此文件共有一处修改--20261204 22:41
 #
 # 修改前：  VERSION=0.1.0
 # 修改后：  build_timeA := $(shell TZ=Asia/Shanghai date +%Y%m%d%H%M)
@@ -8,28 +8,17 @@
 # 修改前： VERSION_EXTENSION = v$(VERSION)-$(GIT_VERSION)
 # 修改后：  VERSION_EXTENSION = v$(VERSION)
 #
-# 修改为北京时间
-# 修改为北京时间---参考 $(shell TZ=Asia/Shanghai date +%Y%m%d%H%M)
-# BUILD_DATE := $(shell date +"%Y-%m-%d %H:%M:%S") #原始的
-# BUILD_DATE := $(shell TZ=Asia/Shanghai date +"%Y-%m-%d %H:%M:%S")
-# else
-# BUILD_DATE := $(shell date -u -d @$(SOURCE_DATE_EPOCH) +"%Y-%m-%d %H:%M:%S" 2>/dev/null \ #原始的
-# || date -u -r $(SOURCE_DATE_EPOCH) +"%Y-%m-%d %H:%M:%S") #原始的
-# BUILD_DATE := $(shell TZ=Asia/Shanghai date -d @$(SOURCE_DATE_EPOCH) +"%Y-%m-%d %H:%M:%S" 2>/dev/null \
-#	|| TZ=Asia/Shanghai date -r $(SOURCE_DATE_EPOCH) +"%Y-%m-%d %H:%M:%S")
-# endif
 #
 #
-#
+# 修改前：  VERSION=0.1.0
+# 修改后：  build_timeA := $(shell TZ=Asia/Shanghai date +%Y%m%d%H%M)
+#                VERSION := 0.1.0-大雕出品-${build_timeA}
 
-
-build_timeA := $(shell TZ=Asia/Shanghai date +%Y%m%d%H%M)
-VERSION := 0.1.0-大雕出品-${build_timeA}
-
-# VERSION=0.1.0
+VERSION=0.1.0-大雕出品-
 IMAGESIZE = 524288
 DEFAULT_CONFIG_LOCATION = 454656
 CONFIG_LOCATION = 458752
+# BANK5 ends at this physical flash offset.
 HTML_LOCATION = 262144
 
 # Startup configuration embedded in the image. Override it to build a specific
@@ -76,6 +65,7 @@ MACHINE_REGISTRY = machine/machines.json
 ifeq ($(GENERIC_PCB_BUILD),1)
 	MACHINE_SRC = machine/pcb/$(PCB).c
 	FRIENDLY_NAME = GENERIC_PCB
+	DEFAULT_HOSTNAME = RTLPlayground
 	MACHINE_PCB_NAME = $(PCB)
 	MACHINE_LINK_TARGET := $(shell readlink $(MACHINE_SRC) 2>/dev/null)
 	ifneq ($(MACHINE_LINK_TARGET),)
@@ -85,6 +75,16 @@ else ifneq ($(strip $(MACHINE)),)
 	MACHINE_DESCRIPTOR = $(MACHINE_REGISTRY)
 	ifneq ($(wildcard $(MACHINE_DESCRIPTOR)),)
 	FRIENDLY_NAME := $(shell jq -er --arg machine "$(MACHINE)" '[.[] | select(.machine == $$machine)] | if length == 0 then error("MACHINE='$(MACHINE)' has no valid entry in $(MACHINE_DESCRIPTOR)") elif length == 1 then .[0].friendly_name else error("expected exactly one machine entry") end' $(MACHINE_DESCRIPTOR))
+	DEFAULT_HOSTNAME := $(shell jq -er --arg machine "$(MACHINE)" ' \
+		.[] | select(.machine == $$machine) | \
+		((.friendly_name \
+			| sub("\\s*\\([^()]*\\)\\s*$$"; "") \
+			| sub("\\s+([Vv][0-9]+(\\.[0-9]+)*|[0-9]+(\\.[0-9]+)+)(\\s+(Managed|Unmanaged))?\\s*$$"; "") \
+			| [splits("\\s+") | select(length > 0 and . != "-")] \
+			| if length == 3 and .[2] == "Pro" then .[1] + "-Pro" \
+			  elif length <= 2 then .[-1] else null end) \
+			| strings | sub("-([Vv][0-9]+(\\.[0-9]+)*|[0-9]+(\\.[0-9]+)+)(-.*)?$$"; "") \
+			| select(test("^[A-Za-z0-9][A-Za-z0-9_+.-]{0,22}$$"))) // "RTLPlayground"' $(MACHINE_DESCRIPTOR))
 	MACHINE_PCB_NAME := $(shell jq -er --arg machine "$(MACHINE)" '[.[] | select(.machine == $$machine)] | if length == 0 then error("MACHINE='$(MACHINE)' has no valid entry in $(MACHINE_DESCRIPTOR)") elif length == 1 then .[0].pcb else error("expected exactly one machine entry") end' $(MACHINE_DESCRIPTOR))
 	ifeq ($(strip $(FRIENDLY_NAME)),)
     $(error MACHINE='$(MACHINE)' has no valid entry in $(MACHINE_DESCRIPTOR))
@@ -123,6 +123,7 @@ ifeq ($(strip $(FRIENDLY_NAME)),)
 $(error friendly_name is missing from $(MACHINE_DESCRIPTOR))
 endif
 	MACHINE_CC_FLAGS += -DFRIENDLY_NAME='"$(FRIENDLY_NAME)"'
+	MACHINE_CC_FLAGS += -DDEFAULT_HOSTNAME='"$(DEFAULT_HOSTNAME)"'
 ifneq ($(MACHINE_PCB_NAME),)
 	MACHINE_CC_FLAGS += -DMACHINE_PCB_NAME=$(MACHINE_PCB_NAME)
 endif
@@ -159,8 +160,7 @@ else
 	GIT_VERSION := $(GIT_VERSION)-dirty
 endif
 
-# 原来：VERSION_EXTENSION = v$(VERSION)-$(GIT_VERSION)
-VERSION_EXTENSION = v$(VERSION)
+VERSION_EXTENSION = v$(VERSION)-$(GIT_VERSION)
 FILENAME_EXTENSION = $(VERSION_EXTENSION)-$(MACHINE)
 
 # Path and file name of the final image. BUILDDIR still holds the intermediate
@@ -183,14 +183,10 @@ OUTPUT ?= $(OUTPUT_DIR)/$(OUTPUT_NAME)
 # (BUILD_DATE is baked into the image and covered by the trailing CRC).
 SOURCE_DATE_EPOCH ?= $(shell git show -s --format=%ct HEAD 2>/dev/null)
 ifeq ($(SOURCE_DATE_EPOCH),)
-# 修改为北京时间---参考 $(shell TZ=Asia/Shanghai date +%Y%m%d%H%M)
-# BUILD_DATE := $(shell date +"%Y-%m-%d %H:%M:%S") #原始的
-BUILD_DATE := $(shell TZ=Asia/Shanghai date +"%Y-%m-%d %H:%M:%S")
+BUILD_DATE := $(shell date +"%Y-%m-%d %H:%M:%S")
 else
-# BUILD_DATE := $(shell date -u -d @$(SOURCE_DATE_EPOCH) +"%Y-%m-%d %H:%M:%S" 2>/dev/null \
-# || date -u -r $(SOURCE_DATE_EPOCH) +"%Y-%m-%d %H:%M:%S")
-BUILD_DATE := $(shell TZ=Asia/Shanghai date -d @$(SOURCE_DATE_EPOCH) +"%Y-%m-%d %H:%M:%S" 2>/dev/null \
-	|| TZ=Asia/Shanghai date -r $(SOURCE_DATE_EPOCH) +"%Y-%m-%d %H:%M:%S")
+BUILD_DATE := $(shell date -u -d @$(SOURCE_DATE_EPOCH) +"%Y-%m-%d %H:%M:%S" 2>/dev/null \
+	|| date -u -r $(SOURCE_DATE_EPOCH) +"%Y-%m-%d %H:%M:%S")
 endif
 
 # $(MACHINE_DESCRIPTOR), $(MACHINE_SRC) and $(CONFIG) are listed here so an
@@ -286,6 +282,13 @@ SRCS += \
 	rtl837x_stp.c \
 	rtl837x_serdes.c \
 	rtl837x_lldp.c \
+	rtl837x_dot1x.c \
+	snmp.c \
+	snmp_control.c \
+	snmp_hw.c \
+	md5.c \
+	radius.c \
+	eapol.c \
 	rtl837x_storm.c \
 	rtl837x_lacp.c \
 	rtl837x_trap.c \
@@ -398,7 +401,7 @@ $(BUILDDIR)/%.rel: %.asm $(CCFLAGS_STAMP) | create_build_dir
 
 # Keep the reset vector first in HOME and append the machine descriptor last.
 $(BUILDDIR)/rtlplayground.ihx: $(STARTUP_OBJ) $(filter-out $(STARTUP_OBJ) $(MACHINE_OBJ),$(OBJS)) $(BUILDDIR)/crtbank.rel $(BUILDDIR)/crc16.rel $(BUILDDIR)/crypto/chacha_8051.rel $(MACHINE_OBJ)
-	$(CC) $(CC_FLAGS) $(MACHINE_CC_FLAGS) --xram-size 49151 -Wl-bHOME=0x00000 -Wl-bBANK1=0x14000 -Wl-bBANK2=0x24000 -Wl-bBANK3=0x34000 -Wl-bBANK4=0x44000 -Wl-r -o $@ $^
+	$(CC) $(CC_FLAGS) $(MACHINE_CC_FLAGS) --xram-size 49151 -Wl-bHOME=0x00000 -Wl-bBANK1=0x14000 -Wl-bBANK2=0x24000 -Wl-bBANK3=0x34000 -Wl-bBANK4=0x44000 -Wl-bBANK5=0x54000 -Wl-r -o $@ $^
 
 $(BUILDDIR)/rtlplayground.img: $(BUILDDIR)/rtlplayground.ihx
 	objcopy --input-target=ihex -O binary $< $@
