@@ -1,4 +1,20 @@
-VERSION=0.1.0
+# 目录所在RTLPlayground/------Makefile文件(在根目录下面) 
+# 此文件共有一处修改--20261204 22:41
+#
+# 修改前：  VERSION=0.1.0
+# 修改后：  build_timeA := $(shell TZ=Asia/Shanghai date +%Y%m%d%H%M)
+#                VERSION := 0.1.0-大雕出品-${build_timeA}
+#
+# 修改前： VERSION_EXTENSION = v$(VERSION)-$(GIT_VERSION)
+# 修改后：  VERSION_EXTENSION = v$(VERSION)
+#
+#
+#
+# 修改前：  VERSION=0.1.0
+# 修改后：  build_timeA := $(shell TZ=Asia/Shanghai date +%Y%m%d%H%M)
+#                VERSION := 0.1.0-大雕出品-${build_timeA}
+
+VERSION=0.1.0-大雕出品-
 IMAGESIZE = 524288
 DEFAULT_CONFIG_LOCATION = 454656
 CONFIG_LOCATION = 458752
@@ -166,11 +182,19 @@ OUTPUT ?= $(OUTPUT_DIR)/$(OUTPUT_NAME)
 # else wall-clock (no-git fallback). Keeps same-commit builds byte-identical
 # (BUILD_DATE is baked into the image and covered by the trailing CRC).
 SOURCE_DATE_EPOCH ?= $(shell git show -s --format=%ct HEAD 2>/dev/null)
+# ifeq ($(SOURCE_DATE_EPOCH),)
+# BUILD_DATE := $(shell date +"%Y-%m-%d %H:%M:%S")
+# else
+# BUILD_DATE := $(shell date -u -d @$(SOURCE_DATE_EPOCH) +"%Y-%m-%d %H:%M:%S" 2>/dev/null \
+# 	|| date -u -r $(SOURCE_DATE_EPOCH) +"%Y-%m-%d %H:%M:%S")
+# endif
+
+# 此处调整为北京时间
 ifeq ($(SOURCE_DATE_EPOCH),)
-BUILD_DATE := $(shell date +"%Y-%m-%d %H:%M:%S")
+BUILD_DATE := $(shell TZ=Asia/Shanghai date +"%Y-%m-%d %H:%M:%S")
 else
-BUILD_DATE := $(shell date -u -d @$(SOURCE_DATE_EPOCH) +"%Y-%m-%d %H:%M:%S" 2>/dev/null \
-	|| date -u -r $(SOURCE_DATE_EPOCH) +"%Y-%m-%d %H:%M:%S")
+BUILD_DATE := $(shell TZ=Asia/Shanghai date -d @$(SOURCE_DATE_EPOCH) +"%Y-%m-%d %H:%M:%S" 2>/dev/null \
+    || TZ=Asia/Shanghai date -r $(SOURCE_DATE_EPOCH) +"%Y-%m-%d %H:%M:%S")
 endif
 
 # $(MACHINE_DESCRIPTOR), $(MACHINE_SRC) and $(CONFIG) are listed here so an
