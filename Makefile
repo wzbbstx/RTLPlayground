@@ -182,13 +182,10 @@ OUTPUT ?= $(OUTPUT_DIR)/$(OUTPUT_NAME)
 # else wall-clock (no-git fallback). Keeps same-commit builds byte-identical
 # (BUILD_DATE is baked into the image and covered by the trailing CRC).
 SOURCE_DATE_EPOCH ?= $(shell git show -s --format=%ct HEAD 2>/dev/null)
-ifeq ($(SOURCE_DATE_EPOCH),)
 # 此处调整为北京时间
+ifeq ($(SOURCE_DATE_EPOCH),)
 BUILD_DATE := $(shell date +"%Y-%m-%d %H:%M:%S")
-# BUILD_DATE := $(shell TZ=Asia/Shanghai date +"%Y-%m-%d %H:%M:%S")
 else
-# BUILD_DATE := $(shell TZ=Asia/Shanghai date -d @$(SOURCE_DATE_EPOCH) +"%Y-%m-%d %H:%M:%S" 2>/dev/null \
-#	|| shell TZ=Asia/Shanghai date -r $(SOURCE_DATE_EPOCH) +"%Y-%m-%d %H:%M:%S")
 BUILD_DATE := $(shell date -d @$(SOURCE_DATE_EPOCH) +"%Y-%m-%d %H:%M:%S" 2>/dev/null \
 	|| date -r $(SOURCE_DATE_EPOCH) +"%Y-%m-%d %H:%M:%S")
 endif
